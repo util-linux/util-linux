@@ -2542,16 +2542,17 @@ if opt and not is_disabler(exe)
   bashcompletions += ['isosize']
 endif
 
+opt = get_option('build-mkswap').allowed()
 exe = executable(
   'mkswap',
   mkswap_sources,
   include_directories : includes,
-  link_with : [lib_common,
-               lib_uuid],
-  dependencies: [blkid_dep] + selinux_deps,
+  link_with : [lib_common] + (build_libuuid ? [lib_uuid] : []),
+  dependencies : (build_libblkid ? [blkid_dep] : []) + selinux_deps,
   install_dir : sbindir,
-  install : true)
-if not is_disabler(exe)
+  install : opt,
+  build_by_default : opt)
+if opt and not is_disabler(exe)
   exes += exe
   manadocs += mkswap_manadocs
   bashcompletions += ['mkswap']
