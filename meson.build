@@ -2558,16 +2558,19 @@ if opt and not is_disabler(exe)
   bashcompletions += ['mkswap']
 endif
 
+opt = get_option('build-swaplabel') \
+      .require(build_libblkid, error_message : 'build-libblkid is disabled') \
+      .allowed()
 exe = executable(
   'swaplabel',
   swaplabel_sources,
   include_directories : includes,
-  link_with : [lib_common,
-               lib_uuid],
+  link_with : [lib_common] + (build_libuuid ? [lib_uuid] : []),
   dependencies : [blkid_dep],
   install_dir : sbindir,
-  install : true)
-if not is_disabler(exe)
+  install : opt,
+  build_by_default : opt)
+if opt and not is_disabler(exe)
   exes += exe
   manadocs += swaplabel_manadocs
   bashcompletions += ['swaplabel']
