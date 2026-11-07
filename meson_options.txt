@@ -39,6 +39,9 @@ option('fuse',           type : 'feature',
 
 # enable building of various programs and features ("build-" prefix)
 
+option('build-all-programs', type : 'feature',
+       description : 'override auto build-* options')
+
 option('build-python', type : 'feature', value : 'auto',
        description : 'build python extension module')
 option('python', type : 'string', value : 'python3',
@@ -144,8 +147,8 @@ option('build-bfs', type : 'feature',
        description : 'build mkfs.bfs')
 option('build-minix', type : 'feature',
        description : 'build fsck.minix, mkfs.minix')
-option('build-fdformat', type : 'feature', value : 'disabled',
-       description : 'build fdformat')
+option('build-fdformat', type : 'feature',
+       description : 'build fdformat (disabled by default)')
 option('build-blockdev', type : 'feature',
        description : 'build blockdev')
 option('build-hwclock', type : 'feature',
@@ -207,7 +210,7 @@ option('build-setsid', type : 'feature',
 option('build-readprofile', type : 'feature',
        description : 'build readprofile')
 option('build-tunelp', type : 'feature',
-       description : 'build tunelp')
+       description : 'build tunelp (disabled by default)')
 option('build-fstrim', type : 'feature',
        description : 'build fstrim')
 option('build-dmesg', type : 'feature',
@@ -237,17 +240,17 @@ option('build-last', type : 'feature',
 option('build-utmpdump', type : 'feature',
        description : 'build utmpdump')
 option('build-line', type : 'feature',
-       description : 'build line')
+       description : 'build line (disabled by default)')
 option('build-mesg', type : 'feature',
        description : 'build mesg')
-option('build-raw', type : 'feature', value : 'disabled',
+option('build-raw', type : 'feature',
        description : 'build raw')
 option('build-rename', type : 'feature',
        description : 'build rename')
 option('build-vipw', type : 'feature',
-       description : 'build vipw')
+       description : 'build vipw (disabled by default)')
 option('build-newgrp', type : 'feature',
-       description : 'build newgrp')
+       description : 'build newgrp (disabled by default)')
 option('build-chfn-chsh', type : 'feature',
        description : 'build chfn and chsh')
 option('build-login', type : 'feature',
@@ -265,7 +268,7 @@ option('build-ul', type : 'feature',
 option('build-more', type : 'feature',
        description : 'build more')
 option('build-pg', type : 'feature',
-       description : 'build pg')
+       description : 'build pg (disabled by default)')
 option('build-pipesz', type : 'feature',
        description : 'build pipesz')
 option('build-fadvise', type : 'feature',
@@ -283,7 +286,7 @@ option('build-schedutils', type : 'feature',
 option('build-wall', type : 'feature',
        description : 'build wall')
 option('build-write', type : 'feature',
-       description : 'build write')
+       description : 'build write (disabled by default)')
 option('build-bash-completion', type : 'feature',
        description : 'install bash completion files')
 option('build-pylibmount', type : 'feature',
