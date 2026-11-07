@@ -2466,8 +2466,9 @@ if opt and not is_disabler(exe)
   bashcompletions += ['irqtop']
 endif
 
-opt = get_option('build-ipcs') \
-      .require(LINUX) \
+opt = get_option('build-lsipc') \
+      .require(LINUX, error_message : 'only supported on Linux') \
+      .require(build_libsmartcols, error_message : 'build-libsmartcols is disabled') \
       .allowed()
 exe = executable(
   'lsipc',
