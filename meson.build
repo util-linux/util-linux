@@ -3328,7 +3328,9 @@ if opt and not is_disabler(exe)
   bashcompletions += ['uuidd']
 endif
 
-opt = build_libblkid
+opt = get_option('build-blkid') \
+      .require(build_libblkid, error_message : 'build-libblkid is disabled') \
+      .allowed()
 exe = executable(
   'blkid',
   blkid_sources,
