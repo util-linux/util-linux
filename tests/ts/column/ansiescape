@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+
+#
+# Copyright (C) 2024 Juarez Rudsatz <juarezr@gmail.com>
+#
+# This file is part of util-linux.
+#
+# This file is free software; you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation; either version 2 of the License, or
+# (at your option) any later version.
+#
+# This file is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+TS_TOPDIR="${0%/*}/../.."
+TS_DESC="ansiescape"
+
+. "$TS_TOPDIR"/functions.sh
+ts_init "$*"
+
+ts_check_test_command "$TS_CMD_COLUMN"
+
+ts_cd "$TS_OUTDIR"
+
+ts_init_subtest "sgr"
+printf '%b' "$(cat $TS_SELF/files/ansiescape)" | $TS_CMD_COLUMN --columns 32 | cat -v >> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
+ts_finalize_subtest
+
+ts_init_subtest "scs"
+printf '%b' "\033[32mgreen\033(B\033[m|colored with SCS reset\n\033[31mred\033[m|colored without SCS\nnormal|no colors\n" \
+	| $TS_CMD_COLUMN --table --separator '|' --output-separator '|' >> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
+ts_finalize_subtest
+
+ts_init_subtest "csi"
+printf '%b' "\033[Khome|B\nxx|D\n\033[2Jred|E\n\033[?25lyy|F\n" \
+	| $TS_CMD_COLUMN --table --separator '|' --output-separator '|' >> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
+ts_finalize_subtest
+
+ts_init_subtest "wrap"
+printf '%b' "\033[38;5;190m\033[1m\033[32mabcdefghijklmno\033(B\033[m|long-second-column-value\n" \
+	| $TS_CMD_COLUMN --table --output-width=20 --table-wrap=0 --separator '|' --output-separator '|' \
+	>> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
+ts_finalize_subtest
+
+ts_init_subtest "truncate"
+# Known limitation: truncation can remove an SGR reset embedded in the input.
+# libsmartcols only resets color state that it set itself.
+printf '%b' "\033[38;5;190m\033[1m\033[32mabcdefghijklmno\033(B\033[m|long-second-column-value\n" \
+	| $TS_CMD_COLUMN --table --output-width=20 --table-truncate=0 --separator '|' --output-separator '|' \
+	>> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
+ts_finalize_subtest
+
+ts_finalize
