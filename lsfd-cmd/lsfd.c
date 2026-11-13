@@ -119,17 +119,16 @@ static struct nodev_table nodev_table;
 struct mnt_namespace {
 	bool read_mountinfo;
 	ino_t id;
-	struct list_head cooked_bdevs;
+	void *mntids;		/* for tsearch/tfind */
 };
 
 static struct mnt_namespace *find_mnt_ns(ino_t id);
 static struct mnt_namespace *add_mnt_ns(ino_t id);
 static void *mnt_namespaces;	/* for tsearch/tfind */
 
-struct cooked_bdev {
-	struct list_head cooked_bdevs;
-	dev_t cooked;
-	dev_t raw;
+struct mntid {
+	unsigned int id;
+	dev_t dev;
 	char *filesystem;
 };
 
@@ -1376,76 +1375,64 @@ static void collect_namespace_files_bottomhalf(struct path_cxt *pc, struct proc 
 	collect_outofbox_files(pc, proc, fdecls, ctl);
 }
 
-static void reset_cooked_bdev(struct cooked_bdev *bdev, dev_t raw, const char *filesystem)
+static struct mntid *new_mntid(unsigned int id, dev_t dev, const char *filesystem)
 {
-	bdev->raw = raw;
-	free(bdev->filesystem);
-	bdev->filesystem = xstrdup(filesystem);
+	struct mntid *mntid = xmalloc(sizeof(*mntid));
+
+	mntid->id = id;
+	mntid->dev = dev;
+	mntid->filesystem = xstrdup(filesystem);
+
+	return mntid;
 }
 
-static struct cooked_bdev *new_cooked_bdev(dev_t cooked, dev_t raw, const char *filesystem)
+static void free_mntid(void *mntid)
 {
-	struct cooked_bdev *bdev = xmalloc(sizeof(*bdev));
+	struct mntid *m = mntid;
 
-	INIT_LIST_HEAD(&bdev->cooked_bdevs);
-	bdev->cooked = cooked;
-	bdev->raw = raw;
-	if (major(cooked) == 0) {
-		bdev->filesystem = NULL;
-		xasprintf(&bdev->filesystem, "%s:%lu",
-			  filesystem, (unsigned long)minor(cooked));
-	} else
-		bdev->filesystem = xstrdup(filesystem);
-
-	return bdev;
+	free(m->filesystem);
+	free(m);
 }
 
-static void free_cooked_bdev(struct cooked_bdev* bdev)
+static int compare_mntid(const void *a, const void *b)
 {
-	free(bdev->filesystem);
-	free(bdev);
+	unsigned int A = ((const struct mntid *)a)->id;
+	unsigned int B = ((const struct mntid *)b)->id;
+
+	if (A < B)
+		return -1;
+	if (A > B)
+		return 1;
+	return 0;
 }
 
-static void add_cooked_bdev(struct mnt_namespace *mnt_ns, dev_t cooked, dev_t raw, const char *filesystem)
+static void add_mntid(struct mnt_namespace *mnt_ns, unsigned int id, dev_t dev, const char *filesystem)
 {
-	struct cooked_bdev *bdev;
+	struct mntid *mntid = new_mntid(id, dev, filesystem);
+	struct mntid **node = tsearch(mntid, &mnt_ns->mntids, compare_mntid);
 
-	struct list_head *n;
-	list_for_each (n, &mnt_ns->cooked_bdevs) {
-		bdev = list_entry(n, struct cooked_bdev, cooked_bdevs);
-		if (bdev->cooked == cooked) {
-			reset_cooked_bdev (bdev, raw, filesystem);
-			return;
-		}
+	if (node == NULL)
+		errx(EXIT_FAILURE, _("failed to allocate memory"));
+	if (*node != mntid)
+		free_mntid(mntid);
+}
+
+const char *get_mnt_filesystem(struct mnt_namespace *mnt_ns,
+			       unsigned int mnt_id, dev_t *dev)
+{
+	struct mntid key = { .id = mnt_id };
+	struct mntid **node;
+
+	if (!mnt_ns || mnt_id == 0)
+		return NULL;
+
+	node = tfind(&key, &mnt_ns->mntids, compare_mntid);
+	if (node) {
+		if (dev)
+			*dev = (*node)->dev;
+		return (*node)->filesystem;
 	}
-
-	bdev = new_cooked_bdev(cooked, raw, filesystem);
-	list_add_tail(&bdev->cooked_bdevs, &mnt_ns->cooked_bdevs);
-}
-
-static void dedup_cooked_bdevs(struct mnt_namespace *mnt_ns)
-{
-	struct list_head *n, *nnext;
-
-	list_for_each_safe(n, nnext, &mnt_ns->cooked_bdevs) {
-		struct cooked_bdev *bdev = list_entry(n, struct cooked_bdev,
-						      cooked_bdevs);
-		if (bdev->cooked == bdev->raw) {
-			list_del(n);
-			free_cooked_bdev(bdev);
-		}
-	}
-
-#if 0
-	list_for_each(n, &mnt_ns->cooked_bdevs) {
-		struct cooked_bdev *bdev = list_entry(n, struct cooked_bdev,
-						      cooked_bdevs);
-		fprintf(stderr, "mntns: %lu (major: %u, minor: %u) => (major: %u, minor: %u)\n",
-			mnt_ns->id,
-			major(bdev->cooked), minor(bdev->cooked),
-			major(bdev->raw), minor(bdev->raw));
-	}
-#endif
+	return NULL;
 }
 
 static struct mnt_namespace *new_mnt_ns(ino_t id)
@@ -1454,15 +1441,14 @@ static struct mnt_namespace *new_mnt_ns(ino_t id)
 
 	mnt_ns->id = id;
 	mnt_ns->read_mountinfo = false;
-	INIT_LIST_HEAD(&mnt_ns->cooked_bdevs);
+	mnt_ns->mntids = NULL;
 
 	return mnt_ns;
 }
 
 static void free_mnt_ns(void *mnt_ns)
 {
-	list_free(&((struct mnt_namespace *)mnt_ns)->cooked_bdevs,
-		  struct cooked_bdev, cooked_bdevs, free_cooked_bdev);
+	tdestroy(((struct mnt_namespace *)mnt_ns)->mntids, free_mntid);
 
 	free(mnt_ns);
 }
@@ -1552,6 +1538,23 @@ static void finalize_nodevs(void)
 	tdestroy(mnt_namespaces, free_mnt_ns);
 }
 
+/*
+ * Look up the file system name for a nodev (major == 0) device by its minor number.
+ *
+ * NOTE: The nodev_table is populated directly from the 3rd column (major:minor) of
+ * /proc/self/mountinfo, which represents raw super_block device numbers (i_sb->s_dev).
+ *
+ * Previously, lsfd also stat(2)'ed every mountpoint to capture "cooked" device numbers
+ * (such as the subvolume anon_dev dynamically assigned by btrfs_getattr()) and registered
+ * them here. That pathname resolution was removed to avoid blocking on unresponsive file
+ * systems (e.g. stalled FUSE or NFS).
+ *
+ * As a consequence, get_nodev_filesystem() can no longer resolve cooked device numbers
+ * of btrfs subvolumes. Normal files bypass this table by resolving their file system
+ * directly via their mount ID (file->mnt_id -> get_mnt_filesystem()). Inotify watches
+ * in unkn.c continue to work here because the kernel prints raw superblock device numbers
+ * (sdev) in /proc/$PID/fdinfo/$FD.
+ */
 const char *get_nodev_filesystem(unsigned long minor)
 {
 	struct list_head *n;
@@ -1565,40 +1568,13 @@ const char *get_nodev_filesystem(unsigned long minor)
 	return NULL;
 }
 
-static void add_nodevs_from_cooked_bdevs(struct mnt_namespace *mnt_ns)
-{
-	struct list_head *n;
-	list_for_each(n, &mnt_ns->cooked_bdevs) {
-		struct cooked_bdev *bdev = list_entry(n, struct cooked_bdev,
-						      cooked_bdevs);
-		if (major(bdev->cooked) == 0
-		    && get_nodev_filesystem(minor(bdev->cooked)) == NULL)
-			add_nodev(minor(bdev->cooked), bdev->filesystem);
-	}
-}
-
-static void process_mountinfo_entry(unsigned long major, unsigned long minor,
+static void process_mountinfo_entry(unsigned int mnt_id,
+				    unsigned long major, unsigned long minor,
 				    const char *filesystem,
-				    const char *mntpoint_filename,
-				    struct mnt_namespace *mnt_ns,
-				    bool error_if_blockable)
+				    struct mnt_namespace *mnt_ns)
 {
-	if (mnt_ns != NULL && !error_if_blockable) {
-		struct stat sb;
-
-		/*
-		 * Even though lsfd_stat() uses ul_safe_stat() with AT_STATX_DONT_SYNC,
-		 * resolving a pathname (link_path_walk) can still block if an intermediate
-		 * directory is on an unresponsive file system (e.g. stalled FUSE or NFS).
-		 * When error_if_blockable is true, avoid stat'ing mountpoints altogether.
-		 *
-		 * Future improvement: this limitation could be overcome using modern
-		 * mount APIs such as statmount(2) / listmount(2) (Linux 6.8+), which
-		 * inspect mounts via mount IDs without pathname resolution.
-		 */
-		if (lsfd_stat(mntpoint_filename, &sb, false) == 0)
-			add_cooked_bdev(mnt_ns, sb.st_dev, makedev(major, minor), filesystem);
-	}
+	if (mnt_ns != NULL)
+		add_mntid(mnt_ns, mnt_id, makedev(major, minor), filesystem);
 
 	if (major != 0)
 		return;
@@ -1608,49 +1584,31 @@ static void process_mountinfo_entry(unsigned long major, unsigned long minor,
 	add_nodev(minor, filesystem);
 }
 
-static void read_mountinfo(struct lsfd_control *ctl,
-			   FILE *mountinfo, struct mnt_namespace *mnt_ns)
+static void read_mountinfo(FILE *mountinfo, struct mnt_namespace *mnt_ns)
 {
 	/* This can be very long. A line in mountinfo can have more than 3
 	 * paths. */
 	char line[PATH_MAX * 3 + 256];
 
 	while (fgets(line, sizeof(line), mountinfo)) {
+		unsigned int mnt_id;
 		unsigned long major, minor;
 		char filesystem[256];
-		int mntpoint_offset, mntpoint_end_offset;
-		int scan_offset;
 
-		if(sscanf(line, "%*d %*d %lu:%lu %*s %n%*s%n %*s %n", &major, &minor,
-			  &mntpoint_offset, &mntpoint_end_offset, &scan_offset) != 2)
-			continue;
-
-		/* 23 61 0:22 / /sys rw,nosuid,nodev,noexec,relatime shared:2 - sysfs sysfs rw,seclabel
-		 * --------------------------------------------------^
-		 */
-		if(sscanf(line + scan_offset, "%*[^-] - %255s %*[^\n]",
-			  filesystem) != 1)
-			/* 1600 1458 0:55 / / rw,nodev,relatime - overlay overlay rw,context="s...
-			 * -------------------------------------^
-			 */
-			if (sscanf(line + scan_offset, "- %255s %*[^\n]",
-				   filesystem) != 1)
+		/* 23 61 0:22 / /sys rw,nosuid,nodev,noexec,relatime shared:2 - sysfs sysfs rw,seclabel */
+		if(sscanf(line, "%u %*d %lu:%lu %*s %*s %*s %*[^-] - %255s %*[^\n]",
+			  &mnt_id, &major, &minor, filesystem) != 4)
+			/* 1600 1458 0:55 / / rw,nodev,relatime - overlay overlay rw,context="s... */
+			if (sscanf(line, "%u %*d %lu:%lu %*s %*s %*s - %255s %*[^\n]",
+				   &mnt_id, &major, &minor, filesystem) != 4)
 				continue;
 
-		line[mntpoint_end_offset] = '\0';
-		process_mountinfo_entry(major, minor, filesystem,
-					line + mntpoint_offset, mnt_ns,
-					ctl->abort_if_blockable);
-	}
-
-	if (mnt_ns) {
-		dedup_cooked_bdevs(mnt_ns);
-		add_nodevs_from_cooked_bdevs(mnt_ns);
+		process_mountinfo_entry(mnt_id, major, minor, filesystem,
+					mnt_ns);
 	}
 }
 
-static void read_mountinfo_in_mntns(struct lsfd_control *ctl,
-				    FILE *mountinfo, struct mnt_namespace *mnt_ns,
+static void read_mountinfo_in_mntns(FILE *mountinfo, struct mnt_namespace *mnt_ns,
 				    int mntns_fd)
 {
 	if (mntns_fd >= 0 && setns(mntns_fd, CLONE_NEWNS) < 0) {
@@ -1658,7 +1616,7 @@ static void read_mountinfo_in_mntns(struct lsfd_control *ctl,
 		mnt_ns = NULL;
 	}
 
-	read_mountinfo(ctl, mountinfo, mnt_ns);
+	read_mountinfo(mountinfo, mnt_ns);
 
 	if (mntns_fd >= 0)
 		setns(self_mntns_fd, CLONE_NEWNS);
@@ -2312,7 +2270,7 @@ static void read_process(struct lsfd_control *ctl, struct path_cxt *pc,
 			int mntns_fd = -1;
 			if (proc->mnt_ns && (self_mntns_id != proc->mnt_ns->id))
 				mntns_fd = ul_path_open(pc, O_RDONLY, "ns/mnt");
-			read_mountinfo_in_mntns(ctl, mountinfo, proc->mnt_ns, mntns_fd);
+			read_mountinfo_in_mntns(mountinfo, proc->mnt_ns, mntns_fd);
 			if (mntns_fd >= 0)
 				close(mntns_fd);
 			if (proc->mnt_ns)

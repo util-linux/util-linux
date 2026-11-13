@@ -302,7 +302,7 @@ static char *strnrstr(char *haystack, const char *needle, size_t needle_len)
 	} while (1);
 }
 
-static bool file_fill_column(struct proc *proc __attribute__((__unused__)),
+static bool file_fill_column(struct proc *proc,
 			     struct file *file,
 			     struct libscols_line *ln,
 			     int column_id,
@@ -343,6 +343,17 @@ static bool file_fill_column(struct proc *proc __attribute__((__unused__)),
 		xasprintf(&str, "%llu", (unsigned long long)file->stat.st_ino);
 		break;
 	case COL_SOURCE:
+		if (major(file->stat.st_dev) == 0 && file->mnt_id != 0
+		    && proc && proc->mnt_ns) {
+			dev_t mnt_dev = 0;
+			const char *fs = get_mnt_filesystem(proc->mnt_ns, file->mnt_id, &mnt_dev);
+			if (fs) {
+				str = xstrdup(fs);
+				if (file->stat.st_dev != mnt_dev)
+					xstrfappend(&str, ":%lu", (unsigned long)minor(file->stat.st_dev));
+				break;
+			}
+		}
 		decode_source(buf, sizeof(buf), major(file->stat.st_dev), minor(file->stat.st_dev),
 			      DECODE_SOURCE_FILESYS);
 		str = xstrdup(buf);
