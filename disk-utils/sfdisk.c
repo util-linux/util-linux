@@ -2001,17 +2001,19 @@ static int command_fdisk(struct sfdisk *sf, int argc, char **argv)
 
 		refresh_prompt_buffer(sf, devname, next_partno, created);
 
-
-		if (sf->prompt && (sf->interactive || !sf->quiet)) {
 #ifndef HAVE_LIBREADLINE
+		/* with readline the prompt is printed by readline() */
+		if (sf->interactive && sf->prompt)
 			fputs(sf->prompt, stdout);
-#else
-			if (!sf->interactive)
-				fputs(sf->prompt, stdout);
 #endif
-		}
-
 		rc = fdisk_script_read_line(dp, stdin, buf, sizeof(buf));
+
+		/* In script mode the prompt refers to the partition defined by
+		 * the line, so print it after the line has been read -- and not
+		 * at all on EOF, where no partition follows.
+		 */
+		if (!sf->interactive && !sf->quiet && sf->prompt && rc != 1)
+			fputs(sf->prompt, stdout);
 		if (rc == -ENOTSUP) {
 			buf[sizeof(buf) - 1] = '\0';
 			fdisk_warnx(sf->cxt, _("Unknown script header '%s' -- ignore."), buf);
