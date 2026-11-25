@@ -110,13 +110,13 @@ static int is_id_common(char *id)
 }
 
 static int parse_partition(blkid_partlist ls, blkid_parttable tab,
-	struct atari_part_def *part, uint32_t offset)
+	struct atari_part_def *part, uint64_t offset)
 {
 	blkid_partition par;
-	uint32_t start;
+	uint64_t start;
 	uint32_t size;
 
-	start = be32_to_cpu(part->start) + offset;
+	start = (uint64_t) be32_to_cpu(part->start) + offset;
 	size = be32_to_cpu(part->size);
 
 	if (blkid_partlist_get_partition_by_start(ls, start)) {
@@ -139,13 +139,17 @@ static int parse_partition(blkid_partlist ls, blkid_parttable tab,
  * \return 1: OK, 0: bad format or -errno
  */
 static int parse_extended(blkid_probe pr, blkid_partlist ls,
-	blkid_parttable tab, struct atari_part_def *part)
+	blkid_parttable tab, struct atari_part_def *part, uint32_t maxoff)
 {
-	uint32_t x0start, xstart;
+	uint64_t x0start, xstart;
 	unsigned ct = 0, i = 0;
 	int rc;
 
 	x0start = xstart = be32_to_cpu(part->start);
+	if (x0start == 0 || x0start >= maxoff) {
+		DBG(LOWPROBE, ul_debug("XGM start outside disk -- ignore"));
+		return 0;
+	}
 	while (1) {
 		struct atari_rootsector *xrs;
 
@@ -173,6 +177,14 @@ static int parse_extended(blkid_probe pr, blkid_partlist ls,
 		if (!memcmp(xrs->part[i].id, "XGM", 3))
 			return 0;
 
+		/* data partition must be within the disk */
+		if ((uint64_t) be32_to_cpu(xrs->part[i].start) + xstart
+		    + be32_to_cpu(xrs->part[i].size) > maxoff) {
+			DBG(LOWPROBE, ul_debug("XGM data partition outside "
+				"disk -- leave"));
+			return 0;
+		}
+
 		rc = parse_partition(ls, tab, &xrs->part[i], xstart);
 		if (rc <= 0)
 			return rc;
@@ -184,6 +196,10 @@ static int parse_extended(blkid_probe pr, blkid_partlist ls,
 			return 0;
 
 		xstart = x0start + be32_to_cpu(xrs->part[i+1].start);
+		if (xstart >= maxoff) {
+			DBG(LOWPROBE, ul_debug("XGM link outside disk -- leave"));
+			return 0;
+		}
 	}
 
 	return 1;
@@ -272,7 +288,7 @@ static int probe_atari_pt(blkid_probe pr,
 		}
 		if (!memcmp(p->id, "XGM", 3)) {
 			has_xgm = 1;
-			rc = parse_extended(pr, ls, tab, p);
+			rc = parse_extended(pr, ls, tab, p, rssize);
 		} else {
 			rc = parse_partition(ls, tab, p, 0);
 		}
