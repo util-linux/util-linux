@@ -92,6 +92,12 @@ static int __color_canonicalize(const char *str, char **seq)
 
 	*seq = NULL;
 
+	/* already a complete color sequence, use it as-is */
+	if (color_is_sequence(str)) {
+		*seq = strdup(str);
+		return *seq ? 0 : -ENOMEM;
+	}
+
 	/* convert color names like "red" to the real sequence */
 	if (*str != '\\' && !strchr(str, ';') && c_isalpha((unsigned char)*str)) {
 		const char *s = color_sequence_from_colorname(str);
