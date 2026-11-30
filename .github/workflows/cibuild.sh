@@ -146,6 +146,20 @@ for phase in "${PHASES[@]}"; do
     MESONBUILD)
         ninja -C build
         ;;
+    MESONSELECTIVE)
+        progs=(mount renice setpgid setsid readprofile mkswap)
+        opts=(-Dwerror=true -Dbuild-all-programs=disabled
+              -Dbuild-libmount=enabled -Dbuild-libblkid=enabled)
+        for prog in "${progs[@]}"; do
+            opts+=("-Dbuild-$prog=enabled")
+        done
+        meson setup "${opts[@]}" build-selective
+        ninja -C build-selective
+        # explicitly enabled programs must not silently drop out
+        for prog in "${progs[@]}"; do
+            test -x "build-selective/$prog"
+        done
+        ;;
     CODECHECK)
         make checklibdoc
         make checkxalloc
