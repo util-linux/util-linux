@@ -3397,7 +3397,8 @@ exe = executable(
   'sample-mkfs',
   'libblkid/samples/mkfs.c',
   include_directories : includes,
-  dependencies : [blkid_dep])
+  dependencies : [blkid_dep],
+  build_by_default : program_tests)
 if not is_disabler(exe)
   exes += exe
 endif
@@ -3406,7 +3407,8 @@ exe = executable(
   'sample-partitions',
   'libblkid/samples/partitions.c',
   include_directories : includes,
-  dependencies : [blkid_dep])
+  dependencies : [blkid_dep],
+  build_by_default : program_tests)
 if not is_disabler(exe)
   exes += exe
 endif
@@ -3415,7 +3417,8 @@ exe = executable(
   'sample-superblocks',
   'libblkid/samples/superblocks.c',
   include_directories : includes,
-  dependencies : [blkid_dep])
+  dependencies : [blkid_dep],
+  build_by_default : program_tests)
 if not is_disabler(exe)
   exes += exe
 endif
@@ -3424,7 +3427,8 @@ exe = executable(
   'sample-topology',
   'libblkid/samples/topology.c',
   include_directories : includes,
-  dependencies : [blkid_dep])
+  dependencies : [blkid_dep],
+  build_by_default : program_tests)
 if not is_disabler(exe)
   exes += exe
 endif
@@ -4126,7 +4130,8 @@ exe = executable(
   'sample-fdisk-mkpart',
   'libfdisk/samples/mkpart.c',
   include_directories : lib_fdisk_includes,
-  link_with : sample_fdisk_ldadd)
+  link_with : sample_fdisk_ldadd,
+  build_by_default : program_tests)
 if not is_disabler(exe)
   exes += exe
 endif
@@ -4135,7 +4140,8 @@ exe = executable(
   'sample-fdisk-mkpart-fullspec',
   'libfdisk/samples/mkpart-fullspec.c',
   include_directories : lib_fdisk_includes,
-  link_with : sample_fdisk_ldadd)
+  link_with : sample_fdisk_ldadd,
+  build_by_default : program_tests)
 if not is_disabler(exe)
   exes += exe
 endif
@@ -4369,7 +4375,8 @@ exe = executable(
   'sample-scols-title',
   'libsmartcols/samples/title.c',
   include_directories : includes,
-  link_with : [lib_smartcols, lib_common])
+  link_with : [lib_smartcols, lib_common],
+  build_by_default : program_tests)
 if not is_disabler(exe)
   exes += exe
 endif
@@ -4378,7 +4385,8 @@ exe = executable(
   'sample-scols-wrap',
   'libsmartcols/samples/wrap.c',
   include_directories : includes,
-  link_with : [lib_smartcols, lib_common])
+  link_with : [lib_smartcols, lib_common],
+  build_by_default : program_tests)
 if not is_disabler(exe)
   exes += exe
 endif
@@ -4387,7 +4395,8 @@ exe = executable(
   'sample-scols-continuous',
   'libsmartcols/samples/continuous.c',
   include_directories : includes,
-  link_with : [lib_smartcols, lib_common])
+  link_with : [lib_smartcols, lib_common],
+  build_by_default : program_tests)
 if not is_disabler(exe)
   exes += exe
 endif
@@ -4396,7 +4405,8 @@ exe = executable(
   'sample-scols-continuous-json',
   'libsmartcols/samples/continuous-json.c',
   include_directories : includes,
-  link_with : [lib_smartcols, lib_common])
+  link_with : [lib_smartcols, lib_common],
+  build_by_default : program_tests)
 if not is_disabler(exe)
   exes += exe
 endif
@@ -4405,7 +4415,8 @@ exe = executable(
   'sample-scols-maxout',
   'libsmartcols/samples/maxout.c',
   include_directories : includes,
-  link_with : [lib_smartcols, lib_common])
+  link_with : [lib_smartcols, lib_common],
+  build_by_default : program_tests)
 if not is_disabler(exe)
   exes += exe
 endif
@@ -4414,7 +4425,8 @@ exe = executable(
   'sample-scols-fromfile',
   'libsmartcols/samples/fromfile.c',
   include_directories : includes,
-  link_with : [lib_smartcols, lib_common])
+  link_with : [lib_smartcols, lib_common],
+  build_by_default : program_tests)
 if not is_disabler(exe)
   exes += exe
 endif
@@ -4423,7 +4435,8 @@ exe = executable(
   'sample-scols-grouping-simple',
   'libsmartcols/samples/grouping-simple.c',
   include_directories : includes,
-  link_with : [lib_smartcols, lib_common])
+  link_with : [lib_smartcols, lib_common],
+  build_by_default : program_tests)
 if not is_disabler(exe)
   exes += exe
 endif
@@ -4432,7 +4445,8 @@ exe = executable(
   'sample-scols-grouping-tree',
   'libsmartcols/samples/grouping-tree.c',
   include_directories : includes,
-  link_with : [lib_smartcols, lib_common])
+  link_with : [lib_smartcols, lib_common],
+  build_by_default : program_tests)
 if not is_disabler(exe)
   exes += exe
 endif
@@ -4441,7 +4455,8 @@ exe = executable(
   'sample-scols-grouping-overlay',
   'libsmartcols/samples/grouping-overlay.c',
   include_directories : includes,
-  link_with : [lib_smartcols, lib_common])
+  link_with : [lib_smartcols, lib_common],
+  build_by_default : program_tests)
 if not is_disabler(exe)
   exes += exe
 endif
@@ -4451,7 +4466,8 @@ exe = executable(
   'libmount/samples/overwrite.c',
   include_directories : includes,
   dependencies : [mount_dep],
-  link_with : [lib_common])
+  link_with : [lib_common],
+  build_by_default : program_tests)
 if not is_disabler(exe)
   exes += exe
 endif
