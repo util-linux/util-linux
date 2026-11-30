@@ -1,0 +1,8 @@
+Unpartitioned space <removed>: 46.86 MiB, 49135104 bytes, 95967 sectors
+Units: sectors of 1 * 512 = 512 bytes
+Sector size (logical/physical): 512 bytes / 512 bytes
+
+Start    End Sectors Size
+ 4096   9999    5904 2.9M
+32768  90062   57295  28M
+90112 122879   32768  16M
