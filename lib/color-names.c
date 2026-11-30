@@ -5,9 +5,8 @@
  * Written by Karel Zak <kzak@redhat.com> [2012]
  */
 #include "c.h"
+#include "cctype.h"
 #include "color-names.h"
-
-#include <ctype.h>
 
 struct ul_color_name {
 	const char *name;
@@ -74,7 +73,7 @@ int color_is_sequence(const char *color)
 
 		if (len >= 4 &&
 		    *(color + 1) == '[' &&
-		    isdigit((unsigned char)*(color + 2)) &&
+		    c_isdigit((unsigned char)*(color + 2)) &&
 		    *(color + len - 1) == 'm')
 		return 1;
 	}
@@ -94,7 +93,7 @@ static int __color_canonicalize(const char *str, char **seq)
 	*seq = NULL;
 
 	/* convert color names like "red" to the real sequence */
-	if (*str != '\\' && !strchr(str, ';') && isalpha((unsigned char)*str)) {
+	if (*str != '\\' && !strchr(str, ';') && c_isalpha((unsigned char)*str)) {
 		const char *s = color_sequence_from_colorname(str);
 
 		if (s) {
