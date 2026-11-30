@@ -316,11 +316,13 @@ static int check_alarm_armed(const struct rtcwake_control *ctl,
 		char s[CTIME_BUFSIZ];
 		time_t sys_when = when + ctl->sys_time - ctl->rtc_time;
 
-		ctime_r(&sys_when, s);
-		s[strcspn(s, "\n")] = '\0';
-		warnx(_("%s: wake alarm not armed: the RTC rounded it down to %s, which has already passed"),
-				devname, s);
-		return -1;
+		if (ctime_r(&sys_when, s)) {
+			s[strcspn(s, "\n")] = '\0';
+			warnx(_("%s: wake alarm not armed: the RTC rounded it down to %s, which has already passed"),
+					devname, s);
+			return -1;
+		}
+		/* no printable time, fall back to the generic message */
 	}
 	if (rc == 0) {
 		warnx(_("%s: wake alarm not armed: the alarm time has already passed"),
