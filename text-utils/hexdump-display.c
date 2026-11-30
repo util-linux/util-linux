@@ -465,7 +465,10 @@ emit_builtin_c(const unsigned char *bp)
 	size_t len = 0;
 	size_t i;
 	/* number of input bytes in the block; only the last one is partial */
-	size_t n = eaddress ? (size_t) (eaddress - address) : BUILTIN_C_BPL;
+	size_t n = BUILTIN_C_BPL;
+
+	if (eaddress && eaddress - address < BUILTIN_C_BPL)
+		n = eaddress > address ? (size_t) (eaddress - address) : 0;
 
 	{
 		unsigned long long a = (unsigned long long) address;
@@ -486,9 +489,10 @@ emit_builtin_c(const unsigned char *bp)
 
 	for (i = 0; i < n; i++) {
 		unsigned char b = bp[i];
+		size_t col = i * 3 + i / (BUILTIN_C_BPL / 2);
 
-		hexp[i * 3 + i / (BUILTIN_C_BPL / 2)] = hexdig[b >> 4];
-		hexp[i * 3 + i / (BUILTIN_C_BPL / 2) + 1] = hexdig[b & 0x0f];
+		hexp[col] = hexdig[b >> 4];
+		hexp[col + 1] = hexdig[b & 0x0f];
 		linebuf[len++] = isprint(b) ? (char) b : '.';
 	}
 
