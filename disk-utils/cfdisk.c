@@ -513,8 +513,14 @@ static int lines_refresh(struct cfdisk *cf)
 	cf->page_sz = 0;
 	cf->wrong_order = fdisk_table_wrong_order(cf->table) ? 1 : 0;
 
-	if (MENU_START_LINE - TABLE_START_LINE < cf->nlines)
-		cf->page_sz = MENU_START_LINE - TABLE_START_LINE - 1;
+	/* ui_lines is unsigned, make sure MENU_START_LINE is still behind
+	 * TABLE_START_LINE before we count with the difference */
+	if (ui_lines > TABLE_START_LINE + 4) {
+		size_t tbsz = MENU_START_LINE - TABLE_START_LINE;
+
+		if (tbsz < cf->nlines)
+			cf->page_sz = tbsz - 1;
+	}
 
 	cf->lines = xcalloc(cf->nlines, sizeof(struct cfdisk_line));
 
