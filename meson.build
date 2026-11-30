@@ -1219,7 +1219,12 @@ includes = [dir_include,
 
 exes = []
 
-opt = get_option('build-chfn-chsh').allowed()
+opt = get_option('build-chfn-chsh') \
+      .require(conf.get('HAVE_SHADOW_H').to_string() == '1',
+               error_message : 'shadow.h header not found') \
+      .require(conf.get('HAVE_GETUSERSHELL').to_string() == '1',
+               error_message : 'getusershell() not found') \
+      .allowed()
 exe = executable(
   'chfn',
   chfn_sources,
