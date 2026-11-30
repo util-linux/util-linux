@@ -1743,7 +1743,7 @@ static struct libscols_table *init_scols_table(struct findmnt *findmnt)
 
 	if (!table) {
 		warn(_("failed to allocate output table"));
-		goto leave;
+		goto fail;
 	}
 
 	scols_table_enable_raw(table,        !!(flags & FL_RAW));
@@ -1773,15 +1773,13 @@ static struct libscols_table *init_scols_table(struct findmnt *findmnt)
 		if (!(flags & FL_POLL) && is_tabdiff_column(id)) {
 			warnx(_("%s column is requested, but --poll "
 			       "is not enabled"), get_column_name(i));
-			scols_unref_table(table);
-			return NULL;
+			goto fail;
 		}
 		cl = scols_table_new_column(table, get_column_name(i),
 					get_column_whint(i), fl);
-		if (!cl)	{
+		if (!cl) {
 			warn(_("failed to allocate output column"));
-			scols_unref_table(table);
-			return NULL;
+			goto fail;
 		}
 
 		if (findmnt->uri && id == COL_TARGET)
@@ -1798,8 +1796,10 @@ static struct libscols_table *init_scols_table(struct findmnt *findmnt)
 									    flags));
 	}
 
- leave:
 	return table;
+fail:
+	scols_unref_table(table);
+	return NULL;
 }
 
 static struct libscols_filter *new_filter(const char *query)
