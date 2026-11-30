@@ -1,4 +1,5 @@
-if get_option('build-python').disabled()
+if get_option('build-python').disabled() or \
+   get_option('build-pylibmount').disabled()
   subdir_done()
 endif
 
