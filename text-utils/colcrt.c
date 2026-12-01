@@ -151,7 +151,6 @@ static void colcrt(struct colcrt_control *ctl)
 {
 	int col;
 	wint_t c = 0;
-	long old_pos;
 
 	ctl->print_nl = 1;
 	if (ctl->half_lines)
@@ -160,20 +159,11 @@ static void colcrt(struct colcrt_control *ctl)
 	for (col = 0; /* nothing */; col++) {
 		if (OUTPUT_COLS - 1 < col) {
 			output_lines(ctl, col);
-			errno = 0;
-			old_pos = ftell(ctl->f);
 
+			/* skip the rest of the line */
 			while (fgetwc_or_err(ctl->f) != L'\n') {
-				long new_pos;
-
 				if (ferror(ctl->f) || feof(ctl->f))
 					return;
-				new_pos = ftell(ctl->f);
-				if (old_pos == new_pos) {
-					if (fseek(ctl->f, 1, SEEK_CUR) < 1)
-						return;
-				} else
-					old_pos = new_pos;
 			}
 			col = -1;
 			continue;
