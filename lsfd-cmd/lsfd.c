@@ -1402,8 +1402,7 @@ static struct cooked_bdev *new_cooked_bdev(dev_t cooked, dev_t raw, const char *
 
 static void free_cooked_bdev(struct cooked_bdev* bdev)
 {
-	if (bdev->filesystem)
-		free(bdev->filesystem);
+	free(bdev->filesystem);
 	free(bdev);
 }
 
