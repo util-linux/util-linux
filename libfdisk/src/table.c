@@ -515,7 +515,7 @@ static int check_container_freespace(struct fdisk_context *cxt,
 {
 	struct fdisk_iter itr;
 	struct fdisk_partition *pa;
-	fdisk_sector_t x, last, grain, lastplusoff;
+	fdisk_sector_t x, last, grain, gapstart, datastart, meta;
 	int rc = 0;
 
 	assert(cxt);
@@ -547,20 +547,46 @@ static int check_container_freespace(struct fdisk_context *cxt,
 					(uintmax_t) fdisk_partition_get_start(pa),
 					(uintmax_t) fdisk_partition_get_end(pa)));
 
-		lastplusoff = last + cxt->first_lba;
-		if (pa->start > lastplusoff && pa->start - lastplusoff > grain)
-			rc = table_add_freespace(cxt, tb, lastplusoff, pa->start, cont);
+		/* The first sector usable for a new nested partition. The
+		 * on-disk metadata of a new partition is stored in front of
+		 * it, so keep cxt->first_lba sectors behind the previous
+		 * partition reserved; this is the same rule the DOS driver
+		 * applies in get_disk_ranges(). The free space is reported to
+		 * trim unused areas, but also to create new partitions, so the
+		 * reported start has to be usable. */
+		gapstart = last + cxt->first_lba;
+
+		/* The free space ends before the next partition, but also
+		 * before the on-disk label metadata which belongs to the
+		 * partition and is stored outside of its <start,size> range
+		 * (e.g. EBR of a DOS logical partition).
+		 *
+		 * Only metadata within the gap matters. The metadata of the
+		 * first nested partition is stored at the very beginning of
+		 * the container, so it's in front of @gapstart, and moving
+		 * @datastart below @gapstart would drop the whole gap. */
+		datastart = fdisk_partition_get_start(pa);
+		if (fdisk_partition_get_metadata_location(pa, &meta) == 0
+		    && meta >= gapstart && meta < datastart) {
+			DBG_OBJ(TAB, tb, ul_debug("gap reduced by metadata at %ju",
+						(uintmax_t) meta));
+			datastart = meta;
+		}
+
+		if (datastart > gapstart && datastart - gapstart > grain)
+			rc = table_add_freespace(cxt, tb, gapstart, datastart - 1, cont);
 		if (rc)
 			goto done;
 		last = fdisk_partition_get_end(pa);
 	}
 
 	/* free-space remaining in extended partition */
-	x = fdisk_partition_get_start(cont) + fdisk_partition_get_size(cont) - 1;
-	lastplusoff = last + cxt->first_lba;
-	if (lastplusoff < x && x - lastplusoff > grain) {
+	x = fdisk_area_end(fdisk_partition_get_start(cont),
+			   fdisk_partition_get_size(cont));
+	gapstart = last + cxt->first_lba;
+	if (gapstart < x && x - gapstart > grain) {
 		DBG_OBJ(TAB, tb, ul_debug("add remaining space in container 0x%p", cont));
-		rc = table_add_freespace(cxt, tb, lastplusoff, x, cont);
+		rc = table_add_freespace(cxt, tb, gapstart, x, cont);
 	}
 
 done:
