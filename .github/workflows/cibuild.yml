@@ -105,6 +105,8 @@ jobs:
         run: .github/workflows/cibuild.sh MESONCONF
       - name: Meson build
         run: .github/workflows/cibuild.sh MESONBUILD
+      - name: Meson selective build
+        run: .github/workflows/cibuild.sh MESONSELECTIVE
       - name: Check
         run: .github/workflows/cibuild.sh CHECK
 
