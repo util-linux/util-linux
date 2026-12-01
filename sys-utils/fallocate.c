@@ -344,6 +344,11 @@ static void dig_holes(int fd, off_t file_off, off_t len)
 			off_t alloc_sz = hole_sz;
 			if (off >= end)
 				alloc_sz += st.st_blksize;		/* meet block boundary */
+			/* Never punch behind the requested range. Overrun past
+			 * EOF is harmless, we use FALLOC_FL_KEEP_SIZE. */
+			if (file_end && file_end < st.st_size
+			    && hole_start + alloc_sz > file_end)
+				alloc_sz = file_end - hole_start;
 			if (!report)
 				xfallocate(fd, FALLOC_FL_PUNCH_HOLE|FALLOC_FL_KEEP_SIZE,
 						hole_start, alloc_sz);

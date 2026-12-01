@@ -43,6 +43,19 @@ rm -f $IMAGE
 ts_finalize_subtest
 
 #
+# Dig holes in a range - data right after the range must stay intact
+#
+ts_init_subtest "dig-holes-range"
+rm -f $IMAGE
+{
+	dd if=/dev/zero bs=64K count=1 2>/dev/null
+	dd if=/dev/zero bs=64K count=1 2>/dev/null | tr '\000' 'A'
+} > $IMAGE
+$TS_CMD_FALLOCATE --dig-holes --length 64KiB $IMAGE >> $TS_OUTPUT 2>> $TS_ERRLOG
+tr -cd 'A' < $IMAGE | wc -c >> $TS_OUTPUT 2>> $TS_ERRLOG
+ts_finalize_subtest
+
+#
 # Create test file with data and zeros for dig/report tests
 #
 rm -f $IMAGE
