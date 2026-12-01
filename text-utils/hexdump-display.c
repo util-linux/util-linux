@@ -222,7 +222,8 @@ static off_t skip_sparse_hole(struct hexdump *hex, FILE *f, const u_char *savp)
 	off_t pos, skip;
 	ssize_t i;
 
-	if (!hex->fiemap)
+	/* holes are skipped while squeezing only; don't ask for the position otherwise */
+	if (!hex->fiemap || vflag != DUP)
 		return 0;
 
 	pos = ftello(f);
@@ -232,7 +233,7 @@ static off_t skip_sparse_hole(struct hexdump *hex, FILE *f, const u_char *savp)
 	if (pos >= hex->region_end)
 		check_hole(hex, pos, fileno(f));
 
-	if (!hex->in_sparse_hole || vflag != DUP)
+	if (!hex->in_sparse_hole)
 		return 0;
 
 	/* the hole is skippable only if the previous block is all zeros */
@@ -460,8 +461,14 @@ emit_builtin_c(const unsigned char *bp)
 {
 	static const char hexdig[] = "0123456789abcdef";
 	char linebuf[BUILTIN_C_LINE_MAX];
+	char *hexp;
 	size_t len = 0;
 	size_t i;
+	/* number of input bytes in the block; only the last one is partial */
+	size_t n = BUILTIN_C_BPL;
+
+	if (eaddress && eaddress - address < BUILTIN_C_BPL)
+		n = eaddress > address ? (size_t) (eaddress - address) : 0;
 
 	{
 		unsigned long long a = (unsigned long long) address;
@@ -474,35 +481,19 @@ emit_builtin_c(const unsigned char *bp)
 			linebuf[len++] = hexdig[(a >> (i * 4)) & 0xf];
 	}
 
-	linebuf[len++] = ' ';
-	linebuf[len++] = ' ';
-
-	for (i = 0; i < BUILTIN_C_BPL; i++) {
-		if (i == BUILTIN_C_BPL / 2) {
-			linebuf[len++] = ' ';
-			linebuf[len++] = ' ';
-		}
-		if (eaddress && address + (off_t) i >= eaddress) {
-			linebuf[len++] = ' ';
-			linebuf[len++] = ' ';
-		} else {
-			unsigned char b = bp[i];
-
-			linebuf[len++] = hexdig[b >> 4];
-			linebuf[len++] = hexdig[b & 0x0f];
-		}
-		if (i != BUILTIN_C_BPL / 2 - 1 && i != BUILTIN_C_BPL - 1)
-			linebuf[len++] = ' ';
-	}
-
-	linebuf[len++] = ' ';
-	linebuf[len++] = ' ';
+	/* blank hex area: 2 + 16*3 (incl. the gap in the middle) + 2, then '|' */
+	hexp = linebuf + len + 2;
+	memset(linebuf + len, ' ', BUILTIN_C_BPL * 3 + 4);
+	len += BUILTIN_C_BPL * 3 + 4;
 	linebuf[len++] = '|';
 
-	for (i = 0; i < BUILTIN_C_BPL; i++) {
-		if (eaddress && address + (off_t) i >= eaddress)
-			continue;
-		linebuf[len++] = isprint(bp[i]) ? (char) bp[i] : '.';
+	for (i = 0; i < n; i++) {
+		unsigned char b = bp[i];
+		size_t col = i * 3 + i / (BUILTIN_C_BPL / 2);
+
+		hexp[col] = hexdig[b >> 4];
+		hexp[col + 1] = hexdig[b & 0x0f];
+		linebuf[len++] = isprint(b) ? (char) b : '.';
 	}
 
 	linebuf[len++] = '|';
