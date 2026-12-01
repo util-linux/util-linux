@@ -328,10 +328,24 @@ static int dns_lookup(char *result, int size, int useip, int32_t *a)
 	return getnameinfo(sa, salen, result, size, NULL, 0, flags);
 }
 
-static int time_formatter(int fmt, char *dst, size_t dlen, time_t *when)
-{
-	int ret = 0;
+/*
+ *	Format a timestamp; cannot fail.
+ *
+ *	A wtmp file may be corrupted or hostile, and on arches where
+ *	struct utmpx::ut_tv is a plain struct timeval (32bit arch with
+ *	64bit time_t) a record carries an arbitrary 64bit tv_sec that
+ *	ctime_r() and friends refuse to format.  Fall back to a
+ *	placeholder for such an entry instead of giving up on the rest
+ *	of the file.
+ *
+ *	The placeholders are deliberately not translated, they have to
+ *	fit into the fixed column widths in timefmts[].
+ */
+#define LAST_TIME_INVALID_HHMM	"??:??"
+#define LAST_TIME_INVALID	"(invalid)"
 
+static void time_formatter(int fmt, char *dst, size_t dlen, time_t *when)
+{
 	switch (fmt) {
 	case LAST_TIMEFTM_NONE:
 		*dst = 0;
@@ -340,30 +354,30 @@ static int time_formatter(int fmt, char *dst, size_t dlen, time_t *when)
 	{
 		struct tm tm;
 
-		localtime_r(when, &tm);
-		if (!snprintf(dst, dlen, "%02d:%02d", tm.tm_hour, tm.tm_min))
-			ret = -1;
+		if (localtime_r(when, &tm))
+			snprintf(dst, dlen, "%02d:%02d", tm.tm_hour, tm.tm_min);
+		else
+			snprintf(dst, dlen, "%s", LAST_TIME_INVALID_HHMM);
 		break;
 	}
 	case LAST_TIMEFTM_CTIME:
 	{
 		char buf[CTIME_BUFSIZ];
 
-		if (!ctime_r(when, buf)) {
-			ret = -1;
-			break;
-		}
-		snprintf(dst, dlen, "%s", buf);
-		ret = rtrim_whitespace((unsigned char *) dst);
+		if (ctime_r(when, buf)) {
+			snprintf(dst, dlen, "%s", buf);
+			rtrim_whitespace((unsigned char *) dst);
+		} else
+			snprintf(dst, dlen, "%s", LAST_TIME_INVALID);
 		break;
 	}
 	case LAST_TIMEFTM_ISO8601:
-		ret = strtime_iso(when, ISO_TIMESTAMP_T, dst, dlen);
+		if (strtime_iso(when, ISO_TIMESTAMP_T, dst, dlen) != 0)
+			snprintf(dst, dlen, "%s", LAST_TIME_INVALID);
 		break;
 	default:
 		abort();
 	}
-	return ret;
 }
 
 /*
@@ -438,9 +452,7 @@ static int list(const struct last_control *ctl, struct utmpx *p, time_t logout_t
 	}
 
 	/* log-in time */
-	if (time_formatter(fmt->in_fmt, logintime,
-			   sizeof(logintime), &utmp_time) < 0)
-		errx(EXIT_FAILURE, _("preallocation size exceeded"));
+	time_formatter(fmt->in_fmt, logintime, sizeof(logintime), &utmp_time);
 
 	/* log-out time */
 	secs  = logout_time - utmp_time; /* Under strange circumstances, secs < 0 can happen */
@@ -449,9 +461,8 @@ static int list(const struct last_control *ctl, struct utmpx *p, time_t logout_t
 	days  = secs / 86400;
 
 	strcpy(logouttime, "- ");
-	if (time_formatter(fmt->out_fmt, logouttime + 2,
-			   sizeof(logouttime) - 2, &logout_time) < 0)
-		errx(EXIT_FAILURE, _("preallocation size exceeded"));
+	time_formatter(fmt->out_fmt, logouttime + 2,
+		       sizeof(logouttime) - 2, &logout_time);
 
 	if (logout_time == currentdate) {
 		if (ctl->time_fmt > LAST_TIMEFTM_SHORT) {
@@ -927,9 +938,7 @@ static void process_wtmp_file(const struct last_control *ctl,
 		char *tmp = xstrdup(filename);
 
 		fmt = &timefmts[ctl->time_fmt];
-		if (time_formatter(fmt->in_fmt, timestr,
-				   sizeof(timestr), &begintime) < 0)
-			errx(EXIT_FAILURE, _("preallocation size exceeded"));
+		time_formatter(fmt->in_fmt, timestr, sizeof(timestr), &begintime);
 		printf(_("\n%s begins %s\n"), basename(tmp), timestr);
 		free(tmp);
 	}
