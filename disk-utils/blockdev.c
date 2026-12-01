@@ -494,7 +494,7 @@ static int report_device(char *device, int quiet)
 	int rc = 0;
 	long ra;
 	uint64_t bytes, start = 0;
-	char start_str[16] = { "\0" };
+	char start_str[UL_INT_STRSZ(uint64_t)] = { "\0" };
 	struct stat st;
 
 	fd = open(device, O_RDONLY | O_NONBLOCK);
@@ -522,7 +522,7 @@ static int report_device(char *device, int quiet)
 		ul_unref_path(pc);
 	}
 	if (!*start_str)
-		snprintf(start_str, sizeof(start_str), "%15ju", start);
+		snprintf(start_str, sizeof(start_str), "%15" PRIu64, start);
 
 	if (ioctl(fd, BLKROGET, &ro) == 0 &&
 	    ioctl(fd, BLKRAGET, &ra) == 0 &&
