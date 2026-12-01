@@ -641,8 +641,8 @@ static void escape(char *p1)
 			*p2 = *p1;
 			break;
 		}
-		if (*p1 == '\\')
-			switch(*++p1) {
+		if (*p1 == '\\') {
+			switch (*++p1) {
 			case 'a':
 			     /* *p2 = '\a'; */
 				*p2 = '\007';
@@ -669,6 +669,8 @@ static void escape(char *p1)
 				*p2 = *p1;
 				break;
 			}
+		} else
+			*p2 = *p1;
 		++p1; ++p2;
 	}
 }
