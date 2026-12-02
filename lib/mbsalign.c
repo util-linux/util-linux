@@ -185,6 +185,48 @@ size_t mbs_safe_width(const char *s)
 }
 
 /*
+ * Scans the multibyte sequence @mbs for any unsafe characters
+ * defined in @unsafechars.
+ *
+ * If an unsafe character is found returns 1, else 0. And on failure,
+ * a negative value.
+ */
+static int _mbs_has_unsafechar(const char *unsafechars, const char *mbs, size_t len)
+{
+	size_t i;
+
+	if (!unsafechars || !mbs)
+		return -1;
+
+	for (i = 0; i < len; i++) {
+		if(strchr(unsafechars, mbs[i]))
+			return 1;
+	}
+	return 0;
+}
+
+/*
+ * Hex-encodes the byte @b and stores it in @buf.
+ *
+ * If successful, @buf is advanced by the amount of bytes stored
+ * and @bufsz is decremented respectively.
+ *
+ * Returns 0 on success and non-zero if @bufsz is too small to hold the
+ * hex encoding or an invalid parameter has been passed.
+ */
+static int hex_encode_byte_to_buffer(unsigned char b, char **buf, int *bufsz)
+{
+	if (!buf || !*buf || !bufsz || *bufsz < 5)
+		return -1;
+
+	snprintf(*buf, *bufsz, "\\x%02x", b);
+	*buf += 4;
+	*bufsz -= 4;
+
+	return 0;
+}
+
+/*
  * Copy @s to @buf and replace control and non-printable chars with
  * \x?? hex sequence. The @width returns number of cells. The @safechars
  * are not encoded.
@@ -235,11 +277,8 @@ char *mbs_safe_encode_to_buffer(const char *s, size_t *width, char *buf, size_t 
 
 		if ((*p == '\\' && *(p + 1) == 'x')
 		    || iscntrl((unsigned char) *p)) {
-			if (rsz < 5)
+			if (hex_encode_byte_to_buffer((unsigned char) *p, &r, &rsz) != 0)
 				break;
-			snprintf(r, rsz, "\\x%02x", (unsigned char) *p);
-			r += 4;
-			rsz -= 4;
 			*width += 4;
 			p++;
 		}
@@ -258,11 +297,8 @@ char *mbs_safe_encode_to_buffer(const char *s, size_t *width, char *buf, size_t 
 				 * printable char according to the current locales.
 				 */
 				if (!isprint((unsigned char) *p)) {
-					if (rsz < 5)
+					if (hex_encode_byte_to_buffer((unsigned char) *p, &r, &rsz) != 0)
 						break;
-					snprintf(r, rsz, "\\x%02x", (unsigned char) *p);
-					r += 4;
-					rsz -= 4;
 					*width += 4;
 				} else {
 					if (rsz < 2)
@@ -271,14 +307,12 @@ char *mbs_safe_encode_to_buffer(const char *s, size_t *width, char *buf, size_t 
 					*r++ = *p;
 					rsz--;
 				}
-			} else if (!iswprint(wc)) {
+			} else if (!iswprint(wc) ||
+					(unsafechars && _mbs_has_unsafechar(unsafechars, p, len) > 0)) {
 				size_t i;
 				for (i = 0; i < len; i++) {
-					if (rsz < 5)
+					if (hex_encode_byte_to_buffer((unsigned char) p[i], &r, &rsz) != 0)
 						break;
-					snprintf(r, rsz, "\\x%02x", (unsigned char) p[i]);
-					r += 4;
-					rsz -= 4;
 					*width += 4;
 				}
 				if (i < len)
@@ -295,13 +329,10 @@ char *mbs_safe_encode_to_buffer(const char *s, size_t *width, char *buf, size_t 
 		}
 #else
 		else if (!isprint((unsigned char) *p)) {
-			if (rsz < 5)
+			if (hex_encode_byte_to_buffer((unsigned char) *p, &r, &rsz) != 0)
 				break;
-			snprintf(r, rsz, "\\x%02x", (unsigned char) *p);
-			p++;
-			r += 4;
-			rsz -= 4;
 			*width += 4;
+			p++;
 		} else {
 			if (rsz < 2)
 				break;
