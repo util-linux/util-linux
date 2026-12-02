@@ -689,7 +689,14 @@ static void modify_table(struct column_control *ctl)
 
 	if (!ctl->tab_colnoextrem) {
 		struct libscols_column *cl = get_last_visible_column(ctl, 0);
-		if (cl)
+		/*
+		 * The last visible column is the default NOEXTREMES column, which
+		 * also makes it the first candidate when the table is reduced to
+		 * fit the output width.  Reducing a right-aligned column moves its
+		 * cells out from under the header, so skip the default for a
+		 * right-aligned last column.
+		 */
+		if (cl && !scols_column_is_right(cl))
 			column_set_flag(cl, SCOLS_FL_NOEXTREMES);
 	}
 

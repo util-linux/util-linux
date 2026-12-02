@@ -304,4 +304,13 @@ $TS_CMD_COLUMN --table --table-columns COL1,COL2,COL3 --table-header-repeat \
 			"$TS_SELF"/files/table-long >> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
 ts_finalize_subtest
 
+ts_init_subtest "right-last-column"
+# A right-aligned last column keeps its real width so its cells stay aligned
+# with the header.  It is the only reduction candidate here, so the table is
+# left wider than --output-width rather than having the column misaligned
+# (https://github.com/util-linux/util-linux/issues/4171).
+printf "1 2 3 4 5 6 7 8 9\ndata 1111 111111 111111 111111 111111 111111111111111 11111111111111 111111111\n" \
+	| $TS_CMD_COLUMN --table --table-right 9 --output-width 80 >> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
+ts_finalize_subtest
+
 ts_finalize
