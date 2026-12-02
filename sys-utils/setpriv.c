@@ -507,8 +507,9 @@ static void do_setresgid(const struct privctx *opts)
 
 static void bump_cap(unsigned int cap)
 {
-	if (capng_have_capability(CAPNG_PERMITTED, cap))
-		capng_update(CAPNG_ADD, CAPNG_EFFECTIVE, cap);
+	if (capng_have_capability(CAPNG_PERMITTED, cap)
+	    && capng_update(CAPNG_ADD, CAPNG_EFFECTIVE, cap) != 0)
+		warnx(_("failed to add capability %u to the effective set"), cap);
 }
 
 static int cap_update(capng_act_t action,
