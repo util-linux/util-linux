@@ -552,8 +552,7 @@ static bool cdev_tty_probe(struct cdev *cdev)
 
 static void cdev_tty_free(const struct cdev *cdev)
 {
-	if (cdev->cdev_data)
-		free(cdev->cdev_data);
+	free(cdev->cdev_data);
 }
 
 static char * cdev_tty_get_name(struct cdev *cdev)

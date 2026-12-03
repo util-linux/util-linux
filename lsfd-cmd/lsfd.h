@@ -317,6 +317,10 @@ enum decode_source_level {
 	DECODE_SOURCE_FULL      = DECODE_SOURCE_FILESYS,
 };
 
+struct mnt_namespace;
+const char *get_mnt_filesystem(struct mnt_namespace *mnt_ns,
+			       unsigned int mnt_id, dev_t *dev);
+
 void decode_source(char *buf, size_t bufsize, unsigned int dev_major, unsigned int dev_minor,
 		   enum decode_source_level level);
 

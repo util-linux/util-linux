@@ -227,10 +227,9 @@ static void sock_inspect_target_fd(struct file *file, int fd)
 static void free_sock_content(struct file *file)
 {
 	struct sock *sock = (struct sock *)file;
-	if (sock->protoname) {
-		free(sock->protoname);
-		sock->protoname = NULL;
-	}
+
+	free(sock->protoname);
+	sock->protoname = NULL;
 }
 
 static void initialize_sock_class(void)
