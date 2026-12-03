@@ -97,7 +97,8 @@ EXTRA_DIST += \
 	autogen.sh \
 	Documentation \
 	po/update-potfiles \
-	README.licensing
+	README.licensing \
+	SECURITY.md
 
 include tools/Makemodule.am
 include include/Makemodule.am
