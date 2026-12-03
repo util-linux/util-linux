@@ -642,7 +642,12 @@ static void escape(char *p1)
 			break;
 		}
 		if (*p1 == '\\') {
-			switch (*++p1) {
+			/* a trailing backslash has nothing to escape */
+			if (!*++p1) {
+				*p2 = '\0';
+				break;
+			}
+			switch (*p1) {
 			case 'a':
 			     /* *p2 = '\a'; */
 				*p2 = '\007';
