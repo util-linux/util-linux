@@ -1940,6 +1940,11 @@ done:
 /* same sa blkid_probe_get_buffer() but works with 512-sectors */
 const unsigned char *blkid_probe_get_sector(blkid_probe pr, uint64_t sector)
 {
+	if (sector > (UINT64_MAX >> 9)) {
+		DBG(BUFFER, ul_debug("\t  sector number too large (ignore)"));
+		errno = 0;
+		return NULL;
+	}
 	return blkid_probe_get_buffer(pr, sector << 9, 0x200);
 }
 
