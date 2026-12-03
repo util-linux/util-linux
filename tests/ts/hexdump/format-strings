@@ -127,4 +127,10 @@ TS_EXPECTED+=$BE_EXT
 printf '\x01\x02\x03\x04' | $TS_CMD_HEXDUMP -f "$FILES/custom-bcnt.fmt" &> "$TS_OUTPUT"
 ts_finalize_subtest
 
+# Characters after an escape sequence must be kept
+ts_init_subtest "escapes"
+printf 'x' | $TS_CMD_HEXDUMP -e '"ab\tcd" 1/1 "%x\n"' &> "$TS_OUTPUT"
+printf 'x' | $TS_CMD_HEXDUMP -e '1/1 "a\t%x\n"' >> "$TS_OUTPUT" 2>&1
+ts_finalize_subtest
+
 ts_finalize
