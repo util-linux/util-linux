@@ -546,7 +546,7 @@ static void bump_cap(unsigned int cap)
 		warnx(_("failed to add capability %u to the effective set"), cap);
 }
 
-static int cap_update(capng_act_t action,
+static void cap_update(capng_act_t action,
 		enum cap_type type, unsigned int cap)
 {
 	switch (type) {
@@ -554,7 +554,12 @@ static int cap_update(capng_act_t action,
 		case CAP_TYPE_BOUNDING:
 		case CAP_TYPE_INHERITABLE:
 		case CAP_TYPE_PERMITTED:
-			return capng_update(action, (capng_type_t) type, cap);
+			/* capng_update() does not reliably set errno */
+			if (capng_update(action, (capng_type_t) type, cap) != 0)
+				errx(SETPRIV_EXIT_PRIVERR,
+				     _("cap %u (%s): failed to update the capability set"),
+				     cap, capng_capability_to_name(cap) ?: "?");
+			return;
 		case CAP_TYPE_AMBIENT:
 		{
 			int ret;
@@ -566,11 +571,14 @@ static int cap_update(capng_act_t action,
 				ret = prctl(PR_CAP_AMBIENT, PR_CAP_AMBIENT_LOWER,
 						(unsigned long) cap, 0UL, 0UL);
 
-			return ret;
+			if (ret != 0)
+				err(SETPRIV_EXIT_PRIVERR,
+				    _("cap %u (%s): failed to update the ambient set"),
+				    cap, capng_capability_to_name(cap) ?: "?");
+			return;
 		}
 		default:
 			errx(EXIT_FAILURE, _("unsupported capability type"));
-			return -1;
 	}
 }
 

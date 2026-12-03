@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+
+# Copyright (C) 2026 Karel Zak <kzak@redhat.com>
+#
+# This file is part of util-linux.
+#
+# This file is free software; you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation; either version 2 of the License, or
+# (at your option) any later version.
+#
+# This file is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+
+TS_TOPDIR="${0%/*}/../.."
+TS_DESC="setpriv capabilities"
+
+. "$TS_TOPDIR"/functions.sh
+ts_init "$*"
+
+ts_check_test_command "$TS_CMD_SETPRIV"
+
+# A capability can be raised in the ambient set only if it is already
+# present in both the permitted and the inheritable set. --inh-caps is
+# applied first, so emptying the inheritable set makes the raise fail for
+# root and for a regular user alike; setpriv has to report that instead of
+# silently succeeding.
+ts_init_subtest "ambient-raise-denied"
+"$TS_CMD_SETPRIV" --inh-caps=-all --ambient-caps=+sys_admin true >> "$TS_OUTPUT" 2>&1
+echo "ret=$?" >> "$TS_OUTPUT"
+ts_finalize_subtest
+
+# Lowering is always permitted for a valid capability.
+ts_init_subtest "ambient-drop-all"
+"$TS_CMD_SETPRIV" --ambient-caps=-all true >> "$TS_OUTPUT" 2>&1
+echo "ret=$?" >> "$TS_OUTPUT"
+ts_finalize_subtest
+
+# The canonical setpriv(1) example; dropping the inheritable set must keep
+# working for unprivileged users.
+ts_init_subtest "inh-caps-drop-all"
+"$TS_CMD_SETPRIV" --inh-caps=-all true >> "$TS_OUTPUT" 2>&1
+echo "ret=$?" >> "$TS_OUTPUT"
+ts_finalize_subtest
+
+ts_finalize
