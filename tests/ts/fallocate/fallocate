@@ -42,6 +42,21 @@ fi
 rm -f $IMAGE
 ts_finalize_subtest
 
+#
+# Dig holes in a range - data right after the range must stay intact
+#
+ts_init_subtest "dig-holes-range"
+rm -f $IMAGE
+{
+	dd if=/dev/zero bs=64K count=1 2>/dev/null
+	dd if=/dev/zero bs=64K count=1 2>/dev/null | tr '\000' 'A'
+} > $IMAGE
+$TS_CMD_FALLOCATE --dig-holes --length 64KiB $IMAGE >> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
+tr -cd 'A' < $IMAGE | wc -c >> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
+ts_finalize_subtest
+
+rm -f $IMAGE
+
 # With compression enabled, ZFS stores all-zero blocks as holes; see
 # https://openzfs.github.io/openzfs-docs/man/master/7/zfsprops.7.html#compression
 # Keep the allocation test, but skip the sequence requiring allocated
