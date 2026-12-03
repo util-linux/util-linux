@@ -137,7 +137,8 @@ static int last_lba(blkid_probe pr, uint64_t *lba)
 	uint64_t sz = blkid_probe_get_size(pr);
 	unsigned int ssz = blkid_probe_get_sectorsize(pr);
 
-	if (sz < ssz)
+	/* Require at least 512 bytes per sector */
+	if (sz < ssz || ssz < 512)
 		return -1;
 
 	*lba = (sz / ssz) - 1ULL;
@@ -214,9 +215,10 @@ static struct gpt_header *get_gpt_header(
 	uint32_t crc;
 	uint64_t lu, fu;
 	uint64_t esz;
-	uint32_t hsz, ssz;
+	uint32_t hsz, ssf, ssz;
 
 	ssz = blkid_probe_get_sectorsize(pr);
+	ssf = ssz / 512;
 
 	DBG(LOWPROBE, ul_debug(" checking for GPT header at %"PRIu64, lba));
 
@@ -255,6 +257,13 @@ static struct gpt_header *get_gpt_header(
 
 	fu = le64_to_cpu(h->first_usable_lba);
 	lu = le64_to_cpu(h->last_usable_lba);
+
+	/* Eventually, sizes in bytes must be processable */
+	if (fu > UINT64_MAX / ssf || lu > UINT64_MAX / ssf) {
+		DBG(LOWPROBE, ul_debug(
+			"GPT->{First,Last}UsableLBA too large"));
+		return NULL;
+	}
 
 	/* Check if First and Last usable LBA makes sense */
 	if (lu < fu || fu > lastlba || lu > lastlba) {
@@ -371,9 +380,7 @@ static int probe_gpt_pt(blkid_probe pr,
 	for (i = 0; i < le32_to_cpu(h->num_partition_entries); i++, e++) {
 
 		blkid_partition par;
-		uint64_t start = le64_to_cpu(e->starting_lba);
-		uint64_t size = le64_to_cpu(e->ending_lba) -
-					le64_to_cpu(e->starting_lba) + 1ULL;
+		uint64_t end, range, size, start;
 
 		/* 00000000-0000-0000-0000-000000000000 entry */
 		if (!guidcmp(e->partition_type_guid, GPT_UNUSED_ENTRY_GUID)) {
@@ -381,16 +388,27 @@ static int probe_gpt_pt(blkid_probe pr,
 			continue;
 		}
 		/* the partition has to be inside usable range */
-		if (start < fu || start + size - 1 > lu) {
+		start = le64_to_cpu(e->starting_lba);
+		end = le64_to_cpu(e->ending_lba);
+		if (start < fu || end > lu) {
 			DBG(LOWPROBE, ul_debug(
 				"GPT entry[%"PRIu32"] overflows usable area - ignore",
 				i));
 			blkid_partlist_increment_partno(ls);
 			continue;
 		}
+		/* the partition must have a valid range */
+		range = end - start;
+		if (end < start || range > UINT64_MAX / ssf - 1ULL) {
+			DBG(LOWPROBE, ul_debug(
+				"GPT entry[%"PRIu32"] has invalid range - ignore",
+				i));
+			blkid_partlist_increment_partno(ls);
+			continue;
+		}
 
-		par = blkid_partlist_add_partition(ls, tab,
-					start * ssf, size * ssf);
+		size = (range + 1ULL) * ssf;
+		par = blkid_partlist_add_partition(ls, tab, start * ssf, size);
 		if (!par)
 			goto err;
 
