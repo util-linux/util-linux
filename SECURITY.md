@@ -61,9 +61,11 @@ other bug, and we do not embargo them.
   filesystems or partitions do so according to configuration the administrator
   wrote, applied to devices the administrator designated.
 
-  The exception is memory corruption reachable by a process that did not
-  supply the media — for example an out-of-bounds write in a prober run by
-  udev. That crosses a boundary; report it privately.
+  Memory safety is the exception, and a narrow one. A crash of the probing
+  process is an ordinary bug; only memory corruption that may lead to code
+  execution in a privileged context is treated as a security issue — for
+  example a heap out-of-bounds write in a prober invoked by udev as root.
+  Report that privately.
 
 * **Excess of initial privileges.** Anything root can already do. A crash, a
   wrong result, or a file overwritten by a tool that root invoked with root's
