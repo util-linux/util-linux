@@ -303,6 +303,14 @@ dnl Don't forget to maintain alternatively allowed versions in autogen.sh!
 AM_GNU_GETTEXT_VERSION([0.18.3])
 AM_GNU_GETTEXT([external])
 
+dnl AM_GNU_GETTEXT() sets MSGFMT and GMSGFMT to ":" when no usable msgfmt has
+dnl been found. The build then silently generates nothing and fails in po/.
+AS_IF([test "x$USE_NLS" = xyes], [
+  AS_IF([test "x$MSGFMT" = "x:" || test "x$GMSGFMT" = "x:"], [
+    AC_MSG_ERROR([GNU msgfmt not found; install the GNU gettext tools or use --disable-nls])
+  ])
+])
+
 AS_IF([test -d "$srcdir/po"], [
   ALL_LINGUAS=`cd $srcdir/po > /dev/null && echo *.po | sed 's/\.po//g'`
 ], [dnl echo $ALL_LINGUAS | sed 's/ /\n/g' | sort -u | column -xc 72 -o ' ' | sed 's/^/\t/'
