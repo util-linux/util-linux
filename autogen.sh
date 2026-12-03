@@ -70,8 +70,12 @@ test -f sys-utils/mount.c ||
 (autoheader --version) < /dev/null > /dev/null 2>&1 ||
 	error_mesg "You must have autoheader installed to generate the util-linux build system."  "The autoheader command is part of the GNU autoconf package."
 
-[ -x "$(command -v gettext)" -o -x "$(command -v xgettext)" ] ||
-	warn_mesg "You need have [x]gettext binary installed to update po/ stuff."
+gt_missing=
+for tool in xgettext msgfmt msgmerge; do
+	command -v "$tool" > /dev/null 2>&1 || gt_missing="$gt_missing $tool"
+done
+test -z "$gt_missing" ||
+	warn_mesg "You need the following commands installed to update po/ stuff:$gt_missing" "These commands are part of the GNU gettext package."
 
 (flex --version) < /dev/null > /dev/null 2>&1 ||
 	error_mesg "You must have flex installed to build the util-linux."
