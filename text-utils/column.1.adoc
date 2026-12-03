@@ -176,7 +176,7 @@ Specify the columns where text can be truncated when necessary, otherwise very l
 *-E, --table-noextreme* _columns_::
 Specify the columns where longer-than-average content should be ignored when calculating the column width. The option influences width calculation and table formatting, but the printed text is not affected.
 +
-This option is active by default for the last visible column.
+This option is active by default for the last visible column, unless that column is right-aligned (see *--table-right*).
 
 *-e, --table-header-repeat*::
 Print header line for each page.
