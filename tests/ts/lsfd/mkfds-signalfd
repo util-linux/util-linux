@@ -23,8 +23,8 @@ ts_init "$*"
 #
 #           lsfd: signalfd                       ...
 #  diff-{{{
-#  --- /home/runner/work/util-linux/util-linux/tests/expected/lsfd/mkfds-signalfd	2023-06-08 10:20:13.520555037 +0000
-#  +++ /home/runner/work/util-linux/util-linux/tests/output/lsfd/mkfds-signalfd	2023-06-08 11:12:21.150054369 +0000
+#  --- tests/expected/lsfd/mkfds-signalfd	2023-06-08 10:20:13.520555037 +0000
+#  +++ tests/output/lsfd/mkfds-signalfd	2023-06-08 11:12:21.150054369 +0000
 #  @@ -1,2 +1,2 @@
 #  -    3 signalfd mask=FPE,USR1,42   FPE,USR1,42
 #  +    3 signalfd mask=FPE,USR1,44   FPE,USR1,44
