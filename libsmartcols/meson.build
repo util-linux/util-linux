@@ -1,4 +1,5 @@
 dir_libsmartcols = include_directories('.', 'src')
+dir_tre_regex = include_directories('../lib/regex')
 
 defs = configuration_data()
 defs.set('LIBSMARTCOLS_VERSION', pc_version)
@@ -38,6 +39,22 @@ lib_smartcols_sources = '''
 '''.split() \
   + scols_parser_c + scols_scanner_c
 
+lib_tre_regex_sources = files(
+  '../lib/regex/regcomp.c',
+  '../lib/regex/regexec.c',
+  '../lib/regex/regerror.c',
+  '../lib/regex/tre-ast.c',
+  '../lib/regex/tre-compile.c',
+  '../lib/regex/tre-match-approx.c',
+  '../lib/regex/tre-match-backtrack.c',
+  '../lib/regex/tre-match-parallel.c',
+  '../lib/regex/tre-mem.c',
+  '../lib/regex/tre-parse.c',
+  '../lib/regex/tre-stack.c',
+  '../lib/regex/tre-filter.c',
+  '../lib/regex/xmalloc.c',
+)
+
 
 libsmartcols_sym = 'src/libsmartcols.sym'
 libsmartcols_sym_path = '@0@/@1@'.format(meson.current_source_dir(), libsmartcols_sym)
@@ -54,7 +71,8 @@ lib__smartcols = static_library(
   '_smartcols',
   list_h,
   lib_smartcols_sources,
-  include_directories : [dir_include, dir_libsmartcols],
+  lib_tre_regex_sources,
+  include_directories : [dir_include, dir_libsmartcols, dir_tre_regex],
   dependencies : build_libsmartcols ? [] : disabler())
 
 lib_smartcols = library(
