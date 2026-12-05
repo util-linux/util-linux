@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+
+# This file is part of util-linux.
+#
+# This file is free software; you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation; either version 2 of the License, or
+# (at your option) any later version.
+#
+# This file is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# Copyright (C) 2026 Ahmed Semih Ozmekik <ahmed-semih@outlook.com>
+
+TS_TOPDIR="${0%/*}/../.."
+TS_DESC="supplementary groups"
+
+. "$TS_TOPDIR/functions.sh"
+ts_init "$*"
+
+ts_skip_nonroot
+ts_check_test_command "$TS_CMD_NEWGRP"
+ts_check_prog "groupadd"
+ts_check_prog "groupdel"
+ts_check_prog "getent"
+ts_check_prog "awk"
+
+[ -r /proc/self/status ] || ts_skip "no /proc/self/status"
+
+grp_name="ts_newgrp"
+
+if ! groupadd --force "$grp_name"; then
+	ts_skip "could not create group '$grp_name'"
+fi
+grp_id="$(getent group "$grp_name" | cut -d: -f 3)"
+
+# id(1) always lists the GID, so it cannot tell if the group is in the
+# supplementary groups; count it in the kernel's list instead.
+function count_group {
+	awk -v gid="$grp_id" '/^Groups:/ {
+			n = 0
+			for (i = 2; i <= NF; i++)
+				if ($i == gid)
+					n++
+			print n
+		}'
+}
+
+ts_init_subtest "group-name"
+"$TS_CMD_NEWGRP" "$grp_name" -c "cat /proc/self/status" 2>> "$TS_ERRLOG" \
+			| count_group >> "$TS_OUTPUT"
+ts_finalize_subtest
+
+ts_init_subtest "group-id"
+"$TS_CMD_NEWGRP" "$grp_id" -c "cat /proc/self/status" 2>> "$TS_ERRLOG" \
+			| count_group >> "$TS_OUTPUT"
+ts_finalize_subtest
+
+# the group must not be added twice
+ts_init_subtest "no-duplicate"
+"$TS_CMD_NEWGRP" "$grp_name" \
+		-c "$TS_CMD_NEWGRP $grp_name -c 'cat /proc/self/status'" 2>> "$TS_ERRLOG" \
+			| count_group >> "$TS_OUTPUT"
+ts_finalize_subtest
+
+# the group stays after the primary group is changed back
+ts_init_subtest "kept-after-newgrp"
+"$TS_CMD_NEWGRP" "$grp_name" \
+		-c "$TS_CMD_NEWGRP -c 'cat /proc/self/status'" 2>> "$TS_ERRLOG" \
+			| count_group >> "$TS_OUTPUT"
+ts_finalize_subtest
+
+groupdel "$grp_name"
+
+ts_finalize
