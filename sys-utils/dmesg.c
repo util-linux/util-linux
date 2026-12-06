@@ -795,20 +795,51 @@ static int fwrite_hex(const char *buf, size_t size, FILE *out)
 }
 
 /*
+ * Returns true if @c is a single-byte char that safe_fwrite() writes as it is.
+ * Newlines are excluded as they may need to be indented.
+ */
+static inline bool is_plain_char(bool noesc, unsigned char c)
+{
+	if (c == '\n')
+		return false;
+	if (noesc)
+		return true;
+	return c_isascii(c) && (isprint(c) || isspace(c));
+}
+
+/*
  * Prints to 'out' and non-printable chars are replaced with \x<hex> sequences.
  */
 static void safe_fwrite(struct dmesg_control *ctl, const char *buf, size_t size, int indent, FILE *out)
 {
 	size_t i;
+	bool runs = true;
 #ifdef HAVE_WIDECHAR
 	mbstate_t s;
 	wchar_t wc;
 	memset(&s, 0, sizeof (s));
+
+	/* runs of plain chars are safe only if every byte < 0x80 is a char */
+	if (!ctl->noesc) {
+		const char *cs = nl_langinfo(CODESET);
+
+		runs = strcmp(cs, "UTF-8") == 0 || strcmp(cs, "ANSI_X3.4-1968") == 0;
+	}
 #endif
 	for (i = 0; i < size; i++) {
 		const char *p = buf + i;
 		int rc, hex = 0;
 		size_t len = 1;
+
+		/* write a run of plain chars by one fwrite() call */
+		if (runs && is_plain_char(ctl->noesc, *p)) {
+			while (i + len < size && is_plain_char(ctl->noesc, p[len]))
+				len++;
+			if (fwrite(p, 1, len, out) != len && errno != EPIPE)
+				err(EXIT_FAILURE, _("write failed"));
+			i += len - 1;
+			continue;
+		}
 
 		if (!ctl->noesc) {
 			if (*p == '\0') {
