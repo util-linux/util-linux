@@ -1613,6 +1613,23 @@ static int add_partition(struct fdisk_context *cxt, size_t n,
 	}
 
 write_entries:
+	/* An exact logical partition specification must not silently change
+	 * its data extent.  Default and relative-size requests retain the
+	 * normal alignment policy.
+	 */
+	if (is_logical && cxt->script && !cxt->parent &&
+	    !is_dos_compatible(cxt) && pa && pa->size_explicit &&
+	    !pa->start_follow_default && !pa->end_follow_default &&
+	    !pa->resize && fdisk_partition_has_start(pa) &&
+	    fdisk_partition_has_size(pa) &&
+	    (start != pa->start || stop < start ||
+	     stop - start + 1 != pa->size)) {
+		fdisk_warnx(cxt, _("Cannot preserve the requested start and size of logical partition %zu."),
+			   n + 1);
+		rc = -ERANGE;
+		goto done;
+	}
+
 	set_partition(cxt, n, 0, start, stop, sys, fdisk_partition_is_bootable(pa));
 	if (n > 4) {
 		struct pte *pe = self_pte(cxt, n);
