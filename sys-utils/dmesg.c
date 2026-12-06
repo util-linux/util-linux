@@ -242,6 +242,7 @@ struct dmesg_control {
 			end,		/* seek to the of buffer */
 			raw,		/* raw mode */
 			noesc,		/* no escape */
+			plain_runs,	/* write runs of plain chars at once */
 			fltr_lev,	/* filter out by levels[] */
 			fltr_fac,	/* filter out by facilities[] */
 			decode,		/* use "facility: level: " prefix */
@@ -795,6 +796,19 @@ static int fwrite_hex(const char *buf, size_t size, FILE *out)
 }
 
 /*
+ * Returns true if @c is a single-byte char that safe_fwrite() writes as it is.
+ * Newlines are excluded as they may need to be indented.
+ */
+static inline bool is_plain_char(bool noesc, unsigned char c)
+{
+	if (c == '\n')
+		return false;
+	if (noesc)
+		return true;
+	return c_isascii(c) && (isprint(c) || isspace(c));
+}
+
+/*
  * Prints to 'out' and non-printable chars are replaced with \x<hex> sequences.
  */
 static void safe_fwrite(struct dmesg_control *ctl, const char *buf, size_t size, int indent, FILE *out)
@@ -809,6 +823,16 @@ static void safe_fwrite(struct dmesg_control *ctl, const char *buf, size_t size,
 		const char *p = buf + i;
 		int rc, hex = 0;
 		size_t len = 1;
+
+		/* write a run of plain chars by one fwrite() call */
+		if (ctl->plain_runs && is_plain_char(ctl->noesc, *p)) {
+			while (i + len < size && is_plain_char(ctl->noesc, p[len]))
+				len++;
+			if (fwrite(p, 1, len, out) != len && errno != EPIPE)
+				err(EXIT_FAILURE, _("write failed"));
+			i += len - 1;
+			continue;
+		}
 
 		if (!ctl->noesc) {
 			if (*p == '\0') {
@@ -1896,6 +1920,9 @@ int main(int argc, char *argv[])
 		ctl.noesc = 1;
 		nopager = 1;
 	}
+
+	/* runs of plain chars are safe only if every byte < 0x80 is a char */
+	ctl.plain_runs = ctl.noesc || ul_locale_is_ascii_safe();
 
 	/*
 	 * Resolve NONE (--notime) vs. delta combinations. When both are
