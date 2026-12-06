@@ -1,3 +1,7 @@
 invalid data entries rejected before writing
 invalid EBR link rejected before writing
 valid non-default EBR link preserved
+later logical partition rollback and retry
+first logical partition rollback after changing first LBA and EBR offset
+primary partition rollback after changing first LBA
+extended partition template and partition count preserved on dialog errors
