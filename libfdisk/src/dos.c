@@ -1271,7 +1271,7 @@ static int get_disk_ranges(struct fdisk_context *cxt, int logical,
 		struct fdisk_dos_label *l = self_label(cxt);
 		struct pte *ext_pe = l->ext_offset ? self_pte(cxt, l->ext_index) : NULL;
 
-		if (!ext_pe)
+		if (!ext_pe || !ext_pe->pt_entry)
 			return -EINVAL;
 
 		if (first)
@@ -1317,6 +1317,8 @@ static int find_first_free_sector(struct fdisk_context *cxt,
  * Retain the normal allocation policy for default starts/sizes and for
  * layouts with sufficient room for the preferred spacing.  An explicit
  * first-lba header retains the upstream script policy.
+ * Return 1 when an EBR offset was found, 0 to use normal allocation,
+ * or a negative error for a missing partition table entry.
  */
 static int dos_exact_logical_gap(struct fdisk_context *cxt, size_t n,
 				 struct fdisk_partition *pa,
@@ -1337,6 +1339,9 @@ static int dos_exact_logical_gap(struct fdisk_context *cxt, size_t n,
 		return 0;
 
 	ext = self_pte(cxt, l->ext_index);
+	if (!ext || !ext->pt_entry)
+		return -EINVAL;
+
 	end = get_abs_partition_end(ext);
 	if (end >= cxt->total_sectors || end > UINT_MAX ||
 	    pa->start <= l->ext_offset || pa->start > end ||
@@ -1349,6 +1354,8 @@ static int dos_exact_logical_gap(struct fdisk_context *cxt, size_t n,
 		struct pte *pe = self_pte(cxt, i);
 		fdisk_sector_t a, b;
 
+		if (!pe || !pe->pt_entry)
+			return -EINVAL;
 		if (is_cleared_partition(pe->pt_entry) ||
 		    !dos_partition_get_size(pe->pt_entry) ||
 		    IS_EXTENDED(pe->pt_entry->sys_ind))
@@ -1369,12 +1376,28 @@ static int dos_exact_logical_gap(struct fdisk_context *cxt, size_t n,
 	return 1;
 }
 
+static int has_valid_ebr_link(struct pte *pe)
+{
+	int i;
+
+	if (!pe || !pe->sectorbuffer || !pe->pt_entry || !pe->ex_entry ||
+	    pe->ex_entry == pe->pt_entry)
+		return 0;
+
+	/* An existing EBR may store its link in any of the four slots. */
+	for (i = 0; i < 4; i++)
+		if (pe->ex_entry == mbr_get_partition(pe->sectorbuffer, i))
+			return 1;
+	return 0;
+}
+
 static int add_partition(struct fdisk_context *cxt, size_t n,
 			 struct fdisk_partition *pa)
 {
 	int sys, read = 0, rc, isrel = 0, is_logical;
 	struct fdisk_dos_label *l = self_label(cxt);
-	struct dos_partition *p = self_partition(cxt, n);
+	struct pte *pe = self_pte(cxt, n);
+	struct dos_partition *p;
 	struct fdisk_ask *ask = NULL;
 
 	fdisk_sector_t start, stop, limit, temp;
@@ -1384,16 +1407,24 @@ static int add_partition(struct fdisk_context *cxt, size_t n,
 	sys = pa && pa->type ? pa->type->code : MBR_LINUX_DATA_PARTITION;
 	is_logical = n >= 4;
 
-	if (p && is_used_partition(p)) {
+	if (!pe || !pe->pt_entry)
+		return -EINVAL;
+
+	if (n > 4 && !has_valid_ebr_link(self_pte(cxt, n - 1)))
+		return -EINVAL;
+
+	p = pe->pt_entry;
+	if (is_used_partition(p)) {
 		fdisk_warnx(cxt, _("Partition %zu is already defined.  "
 			           "Delete it before re-adding it."),
 				n + 1);
 		return -EINVAL;
 	}
 
-	if (dos_exact_logical_gap(cxt, n, pa, &temp)) {
-		struct pte *pe = self_pte(cxt, n);
-
+	rc = dos_exact_logical_gap(cxt, n, pa, &temp);
+	if (rc < 0)
+		return rc;
+	if (rc > 0) {
 		pe->offset = temp;
 		start = pa->start;
 		stop = start + pa->size - 1;
@@ -1503,15 +1534,9 @@ static int add_partition(struct fdisk_context *cxt, size_t n,
 
 	if (n == 4) {
 		/* The first EBR is stored at begin of the extended partition */
-		struct pte *pe = self_pte(cxt, n);
-
-		assert(pe);
 		pe->offset = l->ext_offset;
 	} else if (n > 4) {
 		/* The second (and another) EBR */
-		struct pte *pe = self_pte(cxt, n);
-
-		assert(pe);
 		assert(start >= cxt->first_lba);
 
 		pe->offset = start - cxt->first_lba;
@@ -1614,12 +1639,9 @@ static int add_partition(struct fdisk_context *cxt, size_t n,
 
 write_entries:
 	set_partition(cxt, n, 0, start, stop, sys, fdisk_partition_is_bootable(pa));
-	if (n > 4) {
-		struct pte *pe = self_pte(cxt, n);
-		assert(pe);
+	if (n > 4)
 		set_partition(cxt, n - 1, 1, pe->offset, stop,
 					MBR_DOS_EXTENDED_PARTITION, 0);
-	}
 
 	/* report */
 	{
@@ -1631,12 +1653,9 @@ write_entries:
 
 
 	if (IS_EXTENDED(sys)) {
-		struct pte *pen = self_pte(cxt, n);
-
-		assert(pen);
 		l->ext_index = n;
 		l->ext_offset = start;
-		pen->ex_entry = p;
+		pe->ex_entry = p;
 	}
 
 	fdisk_label_set_changed(cxt->label, 1);
@@ -1985,6 +2004,8 @@ static int dos_add_partition(struct fdisk_context *cxt,
 	}
 
 	ext_pe = l->ext_offset ? self_pte(cxt, l->ext_index) : NULL;
+	if (l->ext_offset && (!ext_pe || !ext_pe->pt_entry))
+		return -EINVAL;
 
 	/*
 	 * partition template (@pa) based partitioning
@@ -3055,3 +3076,139 @@ int fdisk_dos_is_compatible(struct fdisk_label *lb)
 {
 	return ((struct fdisk_dos_label *) lb)->compatible;
 }
+
+#ifdef TEST_PROGRAM
+#define TEST_SECTOR_SIZE 512
+
+struct dos_test {
+	struct fdisk_dos_label label;
+	struct fdisk_context cxt;
+	struct fdisk_partition pa;
+	unsigned char mbr[TEST_SECTOR_SIZE];
+	unsigned char first_ebr[TEST_SECTOR_SIZE];
+	unsigned char next_ebr[TEST_SECTOR_SIZE];
+};
+
+static void test_require(int condition, const char *description)
+{
+	if (!condition)
+		errx(EXIT_FAILURE, "%s", description);
+}
+
+static void test_init(struct dos_test *t)
+{
+	struct dos_partition *p;
+	size_t i;
+
+	memset(t, 0, sizeof(*t));
+	t->label.head.id = FDISK_DISKLABEL_DOS;
+	t->label.ext_offset = 64;
+	t->cxt.label = &t->label.head;
+	t->cxt.script = fdisk_new_script(NULL);
+	test_require(t->cxt.script != NULL, "allocate script");
+	t->cxt.total_sectors = 4096;
+	t->cxt.first_lba = 2048;
+	t->cxt.sector_size = TEST_SECTOR_SIZE;
+	t->cxt.phy_sector_size = TEST_SECTOR_SIZE;
+	t->cxt.min_io_size = TEST_SECTOR_SIZE;
+	t->cxt.grain = TEST_SECTOR_SIZE;
+	t->cxt.geom.heads = 255;
+	t->cxt.geom.sectors = 63;
+	t->pa.start = 220;
+	t->pa.size = 1;
+	t->pa.size_explicit = 1;
+	fdisk_partition_unset_partno(&t->pa);
+
+	for (i = 0; i < 4; i++) {
+		t->label.ptes[i].sectorbuffer = t->mbr;
+		t->label.ptes[i].pt_entry = mbr_get_partition(t->mbr, i);
+	}
+	p = t->label.ptes[0].pt_entry;
+	t->label.ptes[0].ex_entry = p;
+	p->sys_ind = MBR_DOS_EXTENDED_PARTITION;
+	dos_partition_set_start(p, 64);
+	dos_partition_set_size(p, 3000);
+
+	p = mbr_get_partition(t->first_ebr, 0);
+	t->label.ptes[4] = (struct pte) {
+		.sectorbuffer = t->first_ebr, .pt_entry = p,
+		.ex_entry = mbr_get_partition(t->first_ebr, 3), .offset = 64,
+	};
+	p->sys_ind = MBR_LINUX_DATA_PARTITION;
+	dos_partition_set_start(p, 1);
+	dos_partition_set_size(p, 154);
+	t->label.head.nparts_max = 5;
+	t->label.head.nparts_cur = 2;
+}
+
+static void test_entries(void)
+{
+	struct dos_test t;
+	struct pte *previous, *target;
+	struct dos_partition *link;
+	struct dos_partition outside = { 0 };
+	fdisk_sector_t offset = 123;
+
+	test_init(&t);
+	previous = &t.label.ptes[4];
+	target = &t.label.ptes[5];
+	test_require(add_partition(&t.cxt, MAXIMUM_PARTS, &t.pa) == -EINVAL,
+		     "reject out-of-range target");
+	test_require(add_partition(&t.cxt, 5, &t.pa) == -EINVAL,
+		     "reject target without a data entry");
+	t.label.ext_index = MAXIMUM_PARTS;
+	test_require(dos_exact_logical_gap(&t.cxt, 5, &t.pa, &offset) == -EINVAL,
+		     "reject out-of-range extended entry");
+	t.label.ext_index = 0;
+	t.label.ptes[0].pt_entry = NULL;
+	test_require(dos_exact_logical_gap(&t.cxt, 5, &t.pa, &offset) == -EINVAL,
+		     "reject missing extended data entry");
+	t.label.ptes[0].pt_entry = mbr_get_partition(t.mbr, 0);
+	previous->pt_entry = NULL;
+	test_require(dos_exact_logical_gap(&t.cxt, 5, &t.pa, &offset) == -EINVAL &&
+		     offset == 123, "reject missing logical data entry without producing an offset");
+	previous->pt_entry = mbr_get_partition(t.first_ebr, 0);
+	puts("invalid data entries rejected before writing");
+
+	target->sectorbuffer = t.next_ebr;
+	target->pt_entry = mbr_get_partition(t.next_ebr, 0);
+	target->ex_entry = mbr_get_partition(t.next_ebr, 1);
+	t.label.head.nparts_max++;
+	link = previous->ex_entry;
+	test_require(fdisk_script_set_header(t.cxt.script, "first-lba", "7") == 0,
+		     "select standard allocation");
+	previous->pt_entry = NULL;
+	test_require(add_partition(&t.cxt, 5, &t.pa) == -EINVAL,
+		     "reject a previous PTE without data during standard allocation");
+	previous->pt_entry = mbr_get_partition(t.first_ebr, 0);
+	test_require(fdisk_script_set_header(t.cxt.script, "first-lba", NULL) == 0,
+		     "restore exact-gap allocation");
+	previous->ex_entry = NULL;
+	test_require(add_partition(&t.cxt, 5, &t.pa) == -EINVAL, "reject missing EBR link");
+	previous->ex_entry = previous->pt_entry;
+	test_require(add_partition(&t.cxt, 5, &t.pa) == -EINVAL, "reject EBR link aliasing data");
+	previous->ex_entry = &outside;
+	test_require(add_partition(&t.cxt, 5, &t.pa) == -EINVAL, "reject EBR link outside its sector");
+	test_require(!target->offset && !target->changed && !t.label.head.changed &&
+		     is_cleared_partition(target->pt_entry) && is_cleared_partition(link) &&
+		     is_cleared_partition(&outside) && previous->pt_entry->sys_ind == MBR_LINUX_DATA_PARTITION,
+		     "link validation must precede all partition writes");
+	puts("invalid EBR link rejected before writing");
+
+	previous->ex_entry = link;
+	test_require(add_partition(&t.cxt, 5, &t.pa) == 0 &&
+		     target->offset == 219 && link->sys_ind == MBR_DOS_EXTENDED_PARTITION &&
+		     dos_partition_get_start(link) == 219 - t.label.ext_offset &&
+		     is_cleared_partition(mbr_get_partition(t.first_ebr, 1)),
+		     "write a valid link in the original slot");
+	puts("valid non-default EBR link preserved");
+
+	fdisk_unref_script(t.cxt.script);
+}
+
+int main(void)
+{
+	test_entries();
+	return EXIT_SUCCESS;
+}
+#endif /* TEST_PROGRAM */
