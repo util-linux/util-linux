@@ -1313,6 +1313,62 @@ static int find_first_free_sector(struct fdisk_context *cxt,
 	return find_first_free_sector_in_range(cxt, logical, start, last, result);
 }
 
+/* Exact, ordered script layouts need only one free sector for an EBR.
+ * Retain the normal allocation policy for default starts/sizes and for
+ * layouts with sufficient room for the preferred spacing.  An explicit
+ * first-lba header retains the upstream script policy.
+ */
+static int dos_exact_logical_gap(struct fdisk_context *cxt, size_t n,
+				 struct fdisk_partition *pa,
+				 fdisk_sector_t *ebr)
+{
+	struct fdisk_dos_label *l = self_label(cxt);
+	struct pte *ext;
+	fdisk_sector_t prev, end, gap;
+	size_t i;
+
+	if (!cxt->script || fdisk_script_get_header(cxt->script, "first-lba") ||
+	    cxt->parent || is_dos_compatible(cxt) ||
+	    n <= 4 || !pa || !pa->size_explicit ||
+	    pa->start_follow_default || pa->end_follow_default ||
+	    !fdisk_partition_has_start(pa) || !fdisk_partition_has_size(pa) ||
+	    !pa->size || pa->resize || !l->ext_offset ||
+	    (pa->type && IS_EXTENDED(pa->type->code)))
+		return 0;
+
+	ext = self_pte(cxt, l->ext_index);
+	end = get_abs_partition_end(ext);
+	if (end >= cxt->total_sectors || end > UINT_MAX ||
+	    pa->start <= l->ext_offset || pa->start > end ||
+	    pa->size - 1 > end - pa->start)
+		return 0;
+
+	/* Only append to a monotonically ordered, non-overlapping chain. */
+	prev = l->ext_offset;
+	for (i = 4; i < n; i++) {
+		struct pte *pe = self_pte(cxt, i);
+		fdisk_sector_t a, b;
+
+		if (is_cleared_partition(pe->pt_entry) ||
+		    !dos_partition_get_size(pe->pt_entry) ||
+		    IS_EXTENDED(pe->pt_entry->sys_ind))
+			return 0;
+		a = get_abs_partition_start(pe);
+		b = get_abs_partition_end(pe);
+		if (pe->offset < l->ext_offset || pe->offset >= a ||
+		    (i == 4 ? pe->offset != l->ext_offset : pe->offset <= prev) ||
+		    b < a || b > end || b >= pa->start)
+			return 0;
+		prev = b;
+	}
+	gap = pa->start - prev - 1;
+	if (!gap || gap >= cxt->first_lba)
+		return 0;
+
+	*ebr = pa->start - gap;
+	return 1;
+}
+
 static int add_partition(struct fdisk_context *cxt, size_t n,
 			 struct fdisk_partition *pa)
 {
@@ -1333,6 +1389,15 @@ static int add_partition(struct fdisk_context *cxt, size_t n,
 			           "Delete it before re-adding it."),
 				n + 1);
 		return -EINVAL;
+	}
+
+	if (dos_exact_logical_gap(cxt, n, pa, &temp)) {
+		struct pte *pe = self_pte(cxt, n);
+
+		pe->offset = temp;
+		start = pa->start;
+		stop = start + pa->size - 1;
+		goto write_entries;
 	}
 
 	rc = get_disk_ranges(cxt, is_logical, &start, &stop);
@@ -1547,6 +1612,7 @@ static int add_partition(struct fdisk_context *cxt, size_t n,
 		DBG(LABEL, ul_debug("DOS: aligned stop: %ju", (uintmax_t) stop));
 	}
 
+write_entries:
 	set_partition(cxt, n, 0, start, stop, sys, fdisk_partition_is_bootable(pa));
 	if (n > 4) {
 		struct pte *pe = self_pte(cxt, n);
