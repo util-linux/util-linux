@@ -38,9 +38,13 @@ autopoint_fun ()
 	# we have to deal with set -e ...
 	ret="0"
 
-	# check against this hardcoded set of alternative gettext versions
-	gt_ver=`gettext --version |\
-		sed -n -e 's/.* \(0\.17\|0\.18\|0\.18\.[1-2]\)$/\1/p'`
+	# check against this hardcoded set of alternative gettext versions;
+	# the gettext command is optional, keep quiet when it is not around
+	gt_ver=
+	if command -v gettext > /dev/null 2>&1; then
+		gt_ver=`gettext --version |\
+			sed -n -e 's/.* \(0\.17\|0\.18\|0\.18\.[1-2]\)$/\1/p'`
+	fi
 
 	if [ -n "$gt_ver" ]; then
 		warn_mesg "warning: forcing autopoint to use old gettext $gt_ver"
