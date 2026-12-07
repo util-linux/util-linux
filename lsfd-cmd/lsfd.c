@@ -1611,10 +1611,8 @@ static void read_mountinfo(FILE *mountinfo, struct mnt_namespace *mnt_ns)
 static void read_mountinfo_in_mntns(FILE *mountinfo, struct mnt_namespace *mnt_ns,
 				    int mntns_fd)
 {
-	if (mntns_fd >= 0 && setns(mntns_fd, CLONE_NEWNS) < 0) {
+	if (mntns_fd >= 0 && setns(mntns_fd, CLONE_NEWNS) < 0)
 		mntns_fd = -1;
-		mnt_ns = NULL;
-	}
 
 	read_mountinfo(mountinfo, mnt_ns);
 
