@@ -252,8 +252,45 @@ jobs:
       - name: Download toolchain
         if: steps.cache-openwrt-sdk.outputs.cache-hit != 'true'
         run: |
-          curl -o ~/${{ env.OPENWRT_SDK }}.tar.zst -C - https://downloads.cdn.openwrt.org/releases/${{ env.OPENWRT_RELEASE }}/targets/${{ matrix.target }}/${{ matrix.subtarget }}/${{ env.OPENWRT_SDK }}.tar.zst
-          tar xf ~/${{ env.OPENWRT_SDK }}.tar.zst -C ~
+          base=https://downloads.cdn.openwrt.org/releases/${{ env.OPENWRT_RELEASE }}/targets/${{ matrix.target }}/${{ matrix.subtarget }}
+          sdk=${{ env.OPENWRT_SDK }}.tar.zst
+
+          # --fail is the important one: without it curl stores the HTTP error
+          # body in the output file and still exits 0, so a CDN hiccup shows up
+          # as "tar: Child returned status 1" rather than as a download error.
+          # --location because a redirect body would be saved the same way.
+          #
+          # --http1.1 because the mirror regularly breaks off a large HTTP/2
+          # transfer with "stream 1 was not closed cleanly: PROTOCOL_ERROR";
+          # that hit three of the seven targets in a single run.
+          #
+          # --retry-all-errors is needed on top of --retry: curl counts only
+          # timeouts and a few HTTP status codes as transient, so the protocol
+          # error above was not retried at all.  A persistent failure is still
+          # fatal once the retries are spent.
+          #
+          # --speed-limit/--speed-time so a stalled transfer is dropped and
+          # retried after a minute instead of hanging until the job times out;
+          # the broken transfers above sat there for ~26 minutes first.
+          #
+          # --no-progress-meter drops the \r-heavy progress bar from the log,
+          # it does not suppress error messages the way --silent would.
+          curl_opts=(--fail --location --http1.1
+                     --retry 5 --retry-delay 5 --retry-all-errors
+                     --speed-limit 1024 --speed-time 60
+                     --no-progress-meter)
+
+          curl "${curl_opts[@]}" --output ~/"$sdk" "$base/$sdk"
+          curl "${curl_opts[@]}" --output ~/sha256sums "$base/sha256sums"
+
+          # Keep grep and sha256sum as separate commands.  The default shell
+          # runs with 'set -e' but without pipefail, so in a pipeline a missing
+          # checksum line would be swallowed and the tarball left unverified.
+          cd ~
+          grep " \*\?$sdk\$" sha256sums >"$sdk.sha256"
+          sha256sum --check --strict "$sdk.sha256"
+
+          tar xf ~/"$sdk" -C ~
       - name: Configure
         run: |
           source .github/workflows/openwrt-sdk-env.sh  ~/${{ env.OPENWRT_SDK }}
