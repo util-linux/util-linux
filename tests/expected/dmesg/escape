@@ -1,0 +1,18 @@
+[    0.000000] plain ascii text with a tab	here
+[    1.000000] ctl \x01 del \x7f esc \x1b[1m end
+[    2.000000] utf-8 Ã© and æ—¥æœ¬ between ascii runs
+[    3.000000] invalid \xff\xfe and a lone \x80 byte
+[    4.000000] truncated \xe6\x97 sequence
+[    5.000000] backslash \x41 literal
+[    0.000000] plain ascii text with a tab	here
+[    1.000000] ctl  del  esc [1m end
+[    2.000000] utf-8 Ã© and æ—¥æœ¬ between ascii runs
+[    3.000000] invalid ÿþ and a lone € byte
+[    4.000000] truncated æ— sequence
+[    5.000000] backslash \x41 literal
+[    0.000000] plain ascii text with a tab	here
+[    1.000000] ctl \x01 del \x7f esc \x1b[1m end
+[    2.000000] utf-8 \xc3\xa9 and \xe6\x97\xa5\xe6\x9c\xac between ascii runs
+[    3.000000] invalid \xff\xfe and a lone \x80 byte
+[    4.000000] truncated \xe6\x97 sequence
+[    5.000000] backslash \x41 literal

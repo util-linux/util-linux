@@ -1,0 +1,6 @@
+<6>[    0.000000] plain ascii text with a tab	here
+<6>[    1.000000] ctl  del  esc [1m end
+<6>[    2.000000] utf-8 Ã© and æ—¥æœ¬ between ascii runs
+<6>[    3.000000] invalid ÿþ and a lone € byte
+<6>[    4.000000] truncated æ— sequence
+<6>[    5.000000] backslash \x41 literal
