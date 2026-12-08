@@ -4306,6 +4306,18 @@ if not is_disabler(exe)
 endif
 
 exe = executable(
+  'test_fdisk_dos',
+  'libfdisk/src/dos.c',
+  c_args : libfdisk_tests_cflags,
+  include_directories : lib_fdisk_includes,
+  link_with : libfdisk_tests_ldadd,
+  dependencies : libfdisk_tests_ldadd_deps,
+  build_by_default: program_tests)
+if not is_disabler(exe)
+  exes += exe
+endif
+
+exe = executable(
   'test_fdisk_gpt',
   'libfdisk/src/gpt.c',
   c_args : libfdisk_tests_cflags,
