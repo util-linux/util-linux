@@ -1,1 +1,12 @@
 \x94~
+a|ÿb
+c|ÿd
+Exit status: 0
+Ã©ÿ  B
+a  b
+c  d
+Exit status: 0
+ÿÃ©x  B
+a   b
+c   d
+Exit status: 0
