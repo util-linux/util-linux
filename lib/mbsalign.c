@@ -20,6 +20,7 @@
 
 #include "c.h"
 #include "mbsalign.h"
+#include "nls.h"
 #include "strutils.h"
 #include "widechar.h"
 
@@ -53,6 +54,19 @@ static const char *skip_ansi_escape(const char *p, const char *end)
 	return NULL;
 }
 
+#ifdef HAVE_WIDECHAR
+/*
+ * Returns true if every byte < 0x80 is a char on its own (UTF-8 and ASCII),
+ * so a printable ASCII byte is one cell and needs no mbrtowc().
+ */
+static bool ascii_is_single_byte(void)
+{
+	const char *cs = nl_langinfo(CODESET);
+
+	return strcmp(cs, "UTF-8") == 0 || strcmp(cs, "ANSI_X3.4-1968") == 0;
+}
+#endif
+
 /*
  * Counts number of cells in multibyte string. All control and
  * non-printable chars are ignored.
@@ -66,6 +80,8 @@ size_t mbs_nwidth(const char *buf, size_t bufsz)
 
 #ifdef HAVE_WIDECHAR
 	mbstate_t st;
+	bool ascii = ascii_is_single_byte();
+
 	memset(&st, 0, sizeof(st));
 #endif
 	if (p && *p && bufsz)
@@ -83,17 +99,26 @@ size_t mbs_nwidth(const char *buf, size_t bufsz)
 			continue;
 		}
 #ifdef HAVE_WIDECHAR
+		/* control chars and ESC are handled above */
+		if (ascii && (unsigned char) *p < 0x80 && mbsinit(&st)) {
+			width++;
+			p++;
+			continue;
+		}
+
 		wchar_t wc;
 		size_t len = mbrtowc(&wc, p, MB_CUR_MAX, &st);
 
 		if (len == 0)
 			break;
-		if (len > 0 && iswprint(wc)) {
+		if (len == (size_t) -1 || len == (size_t) -2) {
+			memset(&st, 0, sizeof(st));
+			len = 1;
+		} else if (iswprint(wc)) {
 			int x = wcwidth(wc);
 			if (x > 0)
 				width += x;
-		} else if (len == (size_t) -1 || len == (size_t) -2)
-			len = 1;
+		}
 		p += len;
 #else
 		if (isprint((unsigned char) *p))
@@ -126,6 +151,8 @@ size_t mbs_safe_nwidth(const char *buf, size_t bufsz, size_t *sz)
 
 #ifdef HAVE_WIDECHAR
 	mbstate_t st;
+	bool ascii = ascii_is_single_byte();
+
 	memset(&st, 0, sizeof(st));
 #endif
 	if (p && *p && bufsz)
@@ -138,7 +165,11 @@ size_t mbs_safe_nwidth(const char *buf, size_t bufsz, size_t *sz)
 			p++;
 		}
 #ifdef HAVE_WIDECHAR
-		else {
+		else if (ascii && (unsigned char) *p < 0x80 && mbsinit(&st)) {
+			/* printable ASCII, control chars are handled above */
+			width++, bytes++;
+			p++;
+		} else {
 			wchar_t wc;
 			size_t len = mbrtowc(&wc, p, MB_CUR_MAX, &st);
 
@@ -146,6 +177,7 @@ size_t mbs_safe_nwidth(const char *buf, size_t bufsz, size_t *sz)
 				break;
 
 			if (len == (size_t) -1 || len == (size_t) -2) {
+				memset(&st, 0, sizeof(st));
 				len = 1;
 				if (isprint((unsigned char) *p))
 					width += 1, bytes += 1;
