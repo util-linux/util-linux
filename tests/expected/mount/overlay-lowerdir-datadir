@@ -1,0 +1,5 @@
+lowerdir+=<LONG>-l1
+lowerdir+=<LONG>-l2
+lowerdir+=<LONG>-l3
+datadir+=<LONG>-d1
+datadir+=<LONG>-d2
