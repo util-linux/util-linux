@@ -1263,13 +1263,29 @@ mount -t overlay  overlay  \
 ____
 
 **lowerdir=**__directory__::
-Any filesystem, does not need to be on a writable filesystem.
+Any filesystem, does not need to be on a writable filesystem. More lower
+layers may be specified as a colon separated list, where a double colon
+introduces data-only layers. A colon which is a part of a directory name has
+to be escaped by a backslash.
 
 **upperdir=**__directory__::
 The upperdir is normally on a writable filesystem.
 
 **workdir=**__directory__::
 The workdir needs to be an empty directory on the same filesystem as upperdir.
+
+When the new kernel mount API is used, the size of one mount option is
+limited to 255 bytes, although the classic *mount*(2) syscall accepts the
+whole options page. This limit is easy to reach with overlayfs, because
+*lowerdir* concatenates all the lower layers into one option. In this
+situation libmount sets the layers one by one by the *lowerdir+* and
+*datadir+* options (Linux 6.7 and newer), and the mount options reported in
+_/proc/self/mountinfo_ are in this form too. A single directory name which
+does not fit is specified by a file descriptor (Linux 6.13 and newer), in
+which case the name is resolved by libmount rather than by the kernel and the
+kernel reports the resolved absolute path. For non-root users a symbolic link
+in such a path is refused. See also *CONFIG FILE* below, where this behavior
+can be changed.
 
 *userxattr*::
 Use the "*user.overlay.*" xattr namespace instead of "*trusted.overlay.*". This is useful for unprivileged mounting of overlayfs.
@@ -1845,7 +1861,28 @@ mounttype = ntfs3
 helper = none
 ----
 
-Both settings are used only if the filesystem type comes from the system: the
+The following settings are specific to *overlay* and they control how the
+layer directories are passed to the kernel. See *Mount options for overlay*
+above. Both accept *auto* (the default), *always* and *never*:
+
+*split_dir*::
+Whether the *lowerdir* list is split into the *lowerdir+* and *datadir+*
+options. The default is to split the list only when it does not fit into one
+mount option, so that the classic single *lowerdir* option is used wherever
+it works. Use *never* to always keep the classic option.
+
+*use_fd*::
+Whether a layer directory is specified by a file descriptor rather than by
+its name. The default is to use a file descriptor only for a name which does
+not fit into one mount option. Use *never* to let the kernel resolve all the
+paths, at the cost of failing on a name longer than 255 bytes:
++
+----
+# /etc/mount/fs.d/overlay.conf
+use_fd = never
+----
+
+The *mounttype* and *helper* settings are used only if the filesystem type comes from the system: the
 type detected by *libblkid*(3) or *udev* for *mount*(8), and the type reported
 by the kernel for *umount*(8). A type requested by the user, by *-t* on the
 command line or in _/etc/fstab_, is always used as-is, and *mount -i* always

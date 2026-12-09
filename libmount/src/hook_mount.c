@@ -161,6 +161,60 @@ static inline int fsconfig_set_value(
 	return rc;
 }
 
+/*
+ * Sets the directory @path for the option @name. If @use_fd is set then the
+ * directory is specified by a file descriptor, which is the only way to use a
+ * name longer than FSCONFIG_VALUE_MAX. The overlayfs layers accept a file
+ * descriptor since Linux 6.13.
+ *
+ * The @path has to be already unescaped.
+ */
+int mnt_fsconfig_set_dir(struct libmnt_context *cxt,
+			 const struct libmnt_hookset *hs,
+			 int fd, const char *name, const char *path,
+			 int use_fd)
+{
+	int rc, dfd;
+
+	if (!use_fd) {
+		DBG_OBJ(HOOK, hs, ul_debug("  fsconfig(name=\"%s\" value=\"%s\")",
+					name, path));
+
+		rc = fsconfig(fd, FSCONFIG_SET_STRING, name, path, 0);
+		hookset_set_syscall_status(cxt, "fsconfig", rc == 0);
+		return rc;
+	}
+
+	/* Note that the path is resolved by libmount here rather than by the
+	 * kernel. For unprivileged mounts we refuse symlinks, the same way as
+	 * for the other paths libmount opens on behalf of the user. */
+	if (mnt_context_is_restricted(cxt))
+		dfd = ul_open_no_symlinks(path, O_PATH | O_DIRECTORY | O_CLOEXEC, 0);
+	else
+		dfd = open(path, O_PATH | O_DIRECTORY | O_CLOEXEC);
+
+	if (dfd < 0) {
+		int errsv = errno;
+
+		/* The path is resolved by libmount, so there is no syscall
+		 * status from the kernel to report the failure. */
+		hookset_set_syscall_status(cxt, "open", 0);
+
+		DBG_OBJ(HOOK, hs, ul_debug("  failed to open '%s' [errno=%d]",
+					path, errsv));
+		errno = errsv;
+		return -errsv;
+	}
+
+	DBG_OBJ(HOOK, hs, ul_debug("  fsconfig(name=\"%s\" fd=%d [%s])",
+				name, dfd, path));
+
+	rc = fsconfig(fd, FSCONFIG_SET_FD, name, NULL, dfd);
+	hookset_set_syscall_status(cxt, "fsconfig", rc == 0);
+	close(dfd);
+	return rc;
+}
+
 static int configure_superblock(struct libmnt_context *cxt,
 				const struct libmnt_hookset *hs,
 				int fd, int force_rwro)
@@ -168,6 +222,7 @@ static int configure_superblock(struct libmnt_context *cxt,
 	struct libmnt_optlist *ol;
 	struct libmnt_iter itr;
 	struct libmnt_opt *opt;
+	const char *type;
 	int rc = 0, has_rwro = 0;
 
 	DBG_OBJ(HOOK, hs, ul_debug(" config FS"));
@@ -175,6 +230,8 @@ static int configure_superblock(struct libmnt_context *cxt,
 	ol = mnt_context_get_optlist(cxt);
 	if (!ol)
 		return -ENOMEM;
+
+	type = mnt_context_get_mounttype(cxt);
 
 	mnt_reset_iter(&itr, MNT_ITER_FORWARD);
 
@@ -203,6 +260,16 @@ static int configure_superblock(struct libmnt_context *cxt,
 
 		if (!value && mnt_opt_is_sepnodata(opt))
 			value = "";	/* force use the value as string */
+
+		/* overlayfs layer directories are not limited by the maximum
+		 * size of the fsconfig() value, see overlayfs.c */
+		rc = mnt_overlay_set_option(cxt, hs, fd, type, name, value);
+		if (rc < 0)
+			goto done;
+		if (rc > 0) {
+			rc = 0;
+			continue;	/* already set */
+		}
 
 		rc = fsconfig_set_value(cxt, hs, fd, name, value);
 		if (rc != 0)

@@ -766,6 +766,12 @@ extern uint64_t btrfs_get_default_subvol_id(const char *path);
 
 #ifdef USE_LIBMOUNT_MOUNTFD_SUPPORT
 /* fsconfig/fsopen based stuff */
+
+/* Maximum size of the value accepted by fsconfig(FSCONFIG_SET_STRING). Note
+ * that mount(2) is limited by the size of the options page, so the new mount
+ * API is more restrictive here. See strndup_user() in fs/fsopen.c. */
+#define FSCONFIG_VALUE_MAX	255
+
 struct libmnt_sysapi {
 	int	fd_fs;		/* FD from fsopen() or fspick() */
 	int	fd_tree;	/* FD from fsmount() or open_tree() */
@@ -784,6 +790,18 @@ static inline struct libmnt_sysapi *mnt_context_get_sysapi(struct libmnt_context
 int mnt_context_open_tree(struct libmnt_context *cxt, const char *path, unsigned long mflg);
 int mnt_open_tree(int dirfd, const char *path, unsigned long flags,
 		  unsigned long long resolve);
+
+/* hook_mount.c */
+extern int mnt_fsconfig_set_dir(struct libmnt_context *cxt,
+			const struct libmnt_hookset *hs,
+			int fd, const char *name, const char *path,
+			int use_fd);
+
+/* overlayfs.c */
+extern int mnt_overlay_set_option(struct libmnt_context *cxt,
+			const struct libmnt_hookset *hs,
+			int fd, const char *type,
+			const char *name, const char *value);
 
 #endif
 
