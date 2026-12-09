@@ -162,22 +162,74 @@ static inline int fsconfig_set_value(
 }
 
 /*
- * Sets the directory @path for the option @name.
+ * Sets the directory @path for the option @name. If @use_fd is set then the
+ * directory is specified by a file descriptor, which is the only way to use a
+ * name longer than FSCONFIG_VALUE_MAX. The overlayfs layers accept a file
+ * descriptor since Linux 6.13.
  *
  * The @path has to be already unescaped.
+ *
+ * Returns 0 on success, negative errno on error.
  */
 int mnt_fsconfig_set_dir(struct libmnt_context *cxt,
 			 const struct libmnt_hookset *hs,
-			 int fd, const char *name, const char *path)
+			 int fd, const char *name, const char *path,
+			 int use_fd)
 {
-	int rc;
+	int rc, dfd, errsv;
 
-	DBG_OBJ(HOOK, hs, ul_debug("  fsconfig(name=\"%s\" value=\"%s\")",
-				name, path));
+	if (!use_fd) {
+		DBG_OBJ(HOOK, hs, ul_debug("  fsconfig(name=\"%s\" value=\"%s\")",
+					name, path));
 
-	rc = fsconfig(fd, FSCONFIG_SET_STRING, name, path, 0);
+		rc = fsconfig(fd, FSCONFIG_SET_STRING, name, path, 0);
+		hookset_set_syscall_status(cxt, "fsconfig", rc == 0);
+		return rc == 0 ? 0 : -errno;
+	}
+
+	/* Note that the path is resolved by libmount here rather than by the
+	 * kernel. For unprivileged mounts we refuse symlinks, the same way as
+	 * for the other paths libmount opens on behalf of the user. */
+	if (mnt_context_is_restricted(cxt))
+		dfd = ul_open_no_symlinks(path, O_PATH | O_DIRECTORY | O_CLOEXEC, 0);
+	else
+		dfd = open(path, O_PATH | O_DIRECTORY | O_CLOEXEC);
+
+	if (dfd < 0) {
+		errsv = errno;
+
+		/* The path is resolved by libmount, so there is no syscall
+		 * status from the kernel to report the failure. Note that
+		 * this also resets the messages. */
+		hookset_set_syscall_status(cxt, "open", 0);
+
+		/* There is no kernel message either. Without our own message
+		 * mnt_context_get_mount_excode() falls back to the generic
+		 * errno messages, which talk about the mount source rather
+		 * than about the directory we cannot open. */
+		errno = errsv;
+		/* TRANSLATORS: Do not translate "e ". It is a message
+		 * classifier. The arguments are a mount option name and its
+		 * value, for example "lowerdir+=/path/to/dir". */
+		mnt_context_sprintf_mesg(cxt, _("e %s=%s: %m"), name, path);
+
+		DBG_OBJ(HOOK, hs, ul_debug("  failed to open '%s' [errno=%d]",
+					path, errsv));
+		errno = errsv;
+		return -errsv;
+	}
+
+	DBG_OBJ(HOOK, hs, ul_debug("  fsconfig(name=\"%s\" fd=%d [%s])",
+				name, dfd, path));
+
+	rc = fsconfig(fd, FSCONFIG_SET_FD, name, NULL, dfd);
 	hookset_set_syscall_status(cxt, "fsconfig", rc == 0);
-	return rc;
+
+	errsv = errno;
+	close(dfd);		/* keep errno from fsconfig() */
+	errno = errsv;
+
+	return rc == 0 ? 0 : -errsv;
 }
 
 static int configure_superblock(struct libmnt_context *cxt,

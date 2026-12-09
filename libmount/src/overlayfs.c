@@ -31,6 +31,7 @@
  * hook_mount.c for all the superblock options.
  */
 #include "mountP.h"
+#include "mangle.h"
 
 #ifdef USE_LIBMOUNT_MOUNTFD_SUPPORT
 
@@ -65,6 +66,16 @@ static int overlay_config(struct libmnt_context *cxt,
 	return OVL_AUTO;
 }
 
+/* Returns 1 for the options which specify a layer directory */
+static int is_layer_option(const char *name)
+{
+	return strcmp(name, "lowerdir") == 0
+	    || strcmp(name, "lowerdir+") == 0
+	    || strcmp(name, "datadir+") == 0
+	    || strcmp(name, "upperdir") == 0
+	    || strcmp(name, "workdir") == 0;
+}
+
 /*
  * Removes backslashes, the same way as ovl_unescape() in the kernel does.
  */
@@ -79,6 +90,32 @@ static void overlay_unescape(char *str)
 		if (!*str)
 			break;
 	}
+}
+
+/*
+ * Returns the size of the longest directory name in the "lowerdir=" @value.
+ * Escape sequences are counted too, so that the result is never smaller than
+ * the size of the unescaped name.
+ */
+static size_t overlay_max_dir(const char *value)
+{
+	const char *p = value, *start = value;
+	size_t max = 0;
+
+	for (;; p++) {
+		if (*p == '\\' && *(p + 1))
+			p++;
+		else if (*p == ':' || !*p) {
+			size_t sz = p - start;
+
+			if (sz > max)
+				max = sz;
+			if (!*p)
+				break;
+			start = p + 1;
+		}
+	}
+	return max;
 }
 
 /*
@@ -148,6 +185,54 @@ static int overlay_next_dir(struct ovl_dirs *ovl, char **dir, int *isdata)
 }
 
 /*
+ * Returns 1 if the layer directories have to be specified by file descriptors
+ * rather than by their names.
+ *
+ * The decision is made for the complete mount rather than per option, so that
+ * the mount options reported by the kernel are not a mix of the original
+ * names and the names resolved by libmount.
+ */
+static int want_fd(struct libmnt_context *cxt, const char *type)
+{
+	struct libmnt_optlist *ol;
+	struct libmnt_iter itr;
+	struct libmnt_opt *opt;
+	size_t max = 0;
+
+	switch (overlay_config(cxt, type, "use_fd")) {
+	case OVL_ALWAYS:
+		return 1;
+	case OVL_NEVER:
+		return 0;
+	}
+
+	/* "auto" (default) -- only when a name does not fit into
+	 * fsconfig(FSCONFIG_SET_STRING) */
+	ol = mnt_context_get_optlist(cxt);
+	if (!ol)
+		return 0;
+
+	mnt_reset_iter(&itr, MNT_ITER_FORWARD);
+
+	while (mnt_optlist_next_opt(ol, &itr, &opt) == 0) {
+		const char *name = mnt_opt_get_name(opt);
+		const char *value = mnt_opt_get_value(opt);
+		size_t sz;
+
+		if (!name || !value || !is_layer_option(name))
+			continue;
+
+		/* "lowerdir=" is a list, the others are a single directory */
+		sz = strcmp(name, "lowerdir") == 0 ?
+				overlay_max_dir(value) : strlen(value);
+		if (sz > max)
+			max = sz;
+	}
+
+	return max > FSCONFIG_VALUE_MAX;
+}
+
+/*
  * Returns 1 if the "lowerdir=" @value has to be split into "lowerdir+=" and
  * "datadir+=" options.
  */
@@ -160,6 +245,12 @@ static int want_split(struct libmnt_context *cxt,
 	case OVL_NEVER:
 		return 0;
 	}
+
+	/* The monolithic "lowerdir=" cannot be specified by a file
+	 * descriptor, so the list has to be split whenever file descriptors
+	 * are used. */
+	if (want_fd(cxt, type))
+		return 1;
 
 	/* "auto" (default) -- split only when the list does not fit into
 	 * fsconfig(FSCONFIG_SET_STRING). Escape sequences are counted too,
@@ -177,13 +268,15 @@ static int want_split(struct libmnt_context *cxt,
  */
 static int set_lowerdir(struct libmnt_context *cxt,
 			const struct libmnt_hookset *hs,
-			int fd, const char *value)
+			int fd, const char *type, const char *value)
 {
 	struct ovl_dirs ovl;
 	char *dir = NULL;
-	int rc, isdata = 0;
+	int rc, isdata = 0, use_fd;
 
-	DBG_OBJ(HOOK, hs, ul_debug(" splitting lowerdir="));
+	use_fd = want_fd(cxt, type);
+
+	DBG_OBJ(HOOK, hs, ul_debug(" splitting lowerdir= [use_fd=%d]", use_fd));
 
 	rc = overlay_init_dirs(&ovl, value);
 	if (rc)
@@ -212,13 +305,45 @@ static int set_lowerdir(struct libmnt_context *cxt,
 		}
 
 		rc = mnt_fsconfig_set_dir(cxt, hs, fd,
-				isdata ? "datadir+" : "lowerdir+", dir);
+				isdata ? "datadir+" : "lowerdir+", dir, use_fd);
 		if (rc != 0)
 			break;		/* error, rc < 0 */
 	}
 
 	overlay_deinit_dirs(&ovl);
 	return rc;
+}
+
+/*
+ * Sets a single directory option by a file descriptor.
+ *
+ * The path is resolved by libmount here, so it has to be unescaped exactly
+ * the same way as if the name was passed to the kernel as a string. The
+ * kernel unescapes "upperdir=" and "workdir=" (see ovl_mount_dir()), but not
+ * "lowerdir+=" and "datadir+=" (see ovl_mount_dir_noesc()), hence @noesc.
+ * The "\," and "\"" escapes are removed in both cases, because that is what
+ * fsconfig_set_value() in hook_mount.c would do with the string.
+ */
+static int set_dir(struct libmnt_context *cxt,
+		   const struct libmnt_hookset *hs,
+		   int fd, const char *name, const char *value, int noesc)
+{
+	char *path;
+	int rc;
+
+	path = strdup(value);
+	if (!path)
+		return -ENOMEM;
+
+	if (noesc)
+		unescape_string(path, ",\"");
+	else
+		overlay_unescape(path);
+
+	rc = mnt_fsconfig_set_dir(cxt, hs, fd, name, path, 1);
+	free(path);
+
+	return rc < 0 ? rc : 1;
 }
 
 /*
@@ -242,7 +367,21 @@ int mnt_overlay_set_option(struct libmnt_context *cxt,
 	if (strcmp(name, "lowerdir") == 0) {
 		if (!want_split(cxt, type, value))
 			return 0;
-		return set_lowerdir(cxt, hs, fd, value);
+		return set_lowerdir(cxt, hs, fd, type, value);
+	}
+
+	if (strcmp(name, "upperdir") == 0 || strcmp(name, "workdir") == 0) {
+		if (!want_fd(cxt, type))
+			return 0;
+		return set_dir(cxt, hs, fd, name, value, 0);
+	}
+
+	/* the modern syntax, when it comes from the user rather than from
+	 * set_lowerdir(); the kernel does not unescape these names */
+	if (strcmp(name, "lowerdir+") == 0 || strcmp(name, "datadir+") == 0) {
+		if (!want_fd(cxt, type))
+			return 0;
+		return set_dir(cxt, hs, fd, name, value, 1);
 	}
 
 	return 0;
