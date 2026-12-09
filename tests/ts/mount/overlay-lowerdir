@@ -1,0 +1,151 @@
+#!/usr/bin/env bash
+
+#
+# Copyright (C) 2026 Karel Zak <kzak@redhat.com>
+#
+# This file is part of util-linux.
+#
+# This file is free software; you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation; either version 2 of the License, or
+# (at your option) any later version.
+#
+# This file is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+TS_TOPDIR="${0%/*}/../.."
+TS_DESC="overlay lowerdir"
+
+. $TS_TOPDIR/functions.sh
+ts_init "$*"
+
+ts_check_test_command "$TS_CMD_MOUNT"
+ts_check_test_command "$TS_CMD_UMOUNT"
+ts_check_test_command "$TS_CMD_FINDMNT"
+ts_skip_nonroot
+
+# the limit we work around applies to fsconfig() only
+[ "$("$TS_HELPER_SYSINFO" fsopen-ok)" = "1" ] || ts_skip "no new mount API"
+$TS_CMD_MOUNT -V | grep -q "fd-based-mount" || ts_skip "libmount without fd-based mount"
+
+# "lowerdir+" and "datadir+" are Linux 6.7+
+ts_kernel_ver_lt 6 7 0 && ts_skip "no lowerdir+ support"
+
+grep -qw overlay /proc/filesystems &> /dev/null || modprobe overlay &> /dev/null
+grep -qw overlay /proc/filesystems &> /dev/null || ts_skip "no overlayfs"
+
+# All the directories are relative to this directory, so that the size of the
+# mount options does not depend on the location of the build tree.
+WORKDIR="$TS_OUTDIR/${TS_TESTNAME}-dirs"
+rm -rf "$WORKDIR"
+mkdir -p "$WORKDIR" || ts_die "cannot create $WORKDIR"
+cd "$WORKDIR" || ts_die "cannot cd to $WORKDIR"
+
+# 60 bytes, so that a few directories do not fit into one fsconfig() value
+LONG="longlonglonglonglonglonglonglonglonglonglonglonglonglongname"
+
+function ovl_mount {
+	local mnt="$1"; shift
+
+	mkdir -p "$mnt"
+	$TS_CMD_MOUNT -t overlay overlay "$@" "$mnt" >> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
+}
+
+# Reports the layer options only, the other options depend on the kernel
+# configuration. The long and the absolute names are replaced, so that the
+# output does not depend on the location of the build tree.
+function ovl_report {
+	local mnt="$1"
+
+	$TS_CMD_FINDMNT -n -o FS-OPTIONS --target "$mnt" | tr ',' '\n' |
+		grep -E '^(lowerdir|datadir|upperdir|workdir)' |
+		sed "s|$WORKDIR/*||g; s|$LONG|<LONG>|g" >> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
+	$TS_CMD_UMOUNT "$mnt" >> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
+}
+
+# A short list still has to be set by the classic single "lowerdir=" option
+ts_init_subtest "classic"
+mkdir -p l1 l2
+ovl_mount mnt-classic -o lowerdir=l1:l2
+ovl_report mnt-classic
+ts_finalize_subtest
+
+
+# A long list has to be split into "lowerdir+="
+ts_init_subtest "split"
+dirs=
+for n in 1 2 3 4 5; do
+	mkdir -p "$LONG-$n"
+	echo "$n" > "$LONG-$n/file-$n"
+	dirs="${dirs:+$dirs:}$LONG-$n"
+done
+ovl_mount mnt-split -o lowerdir=$dirs
+# all the layers have to be merged
+for n in 1 2 3 4 5; do
+	cat "mnt-split/file-$n" >> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
+done
+ovl_report mnt-split
+ts_finalize_subtest
+
+
+# "::" introduces data-only layers, which are set by "datadir+="
+ts_init_subtest "datadir"
+dirs=
+for n in 1 2 3; do
+	mkdir -p "$LONG-l$n"
+	dirs="${dirs:+$dirs:}$LONG-l$n"
+done
+for n in 1 2; do
+	mkdir -p "$LONG-d$n"
+	dirs="$dirs::$LONG-d$n"
+done
+ovl_mount mnt-datadir -o metacopy=on,redirect_dir=on,lowerdir=$dirs
+ovl_report mnt-datadir
+ts_finalize_subtest
+
+
+# A colon in a directory name is escaped by a backslash. The kernel unescapes
+# the names from "lowerdir=" only, libmount has to do it for "lowerdir+=".
+ts_init_subtest "escaped"
+mkdir -p "$LONG-we:ird"
+dirs="$LONG-we\\:ird"
+for n in 1 2 3; do
+	mkdir -p "$LONG-e$n"
+	dirs="$dirs:$LONG-e$n"
+done
+ovl_mount mnt-escaped -o lowerdir="$dirs"
+ovl_report mnt-escaped
+ts_finalize_subtest
+
+
+# A single directory name longer than the fsconfig() limit can be set by a
+# file descriptor only (Linux 6.13+)
+ts_init_subtest "longpath"
+if ts_kernel_ver_lt 6 13 0; then
+	ts_skip "no fd-based overlay layers"
+else
+	deep="$LONG/$LONG/$LONG/$LONG/$LONG"
+	mkdir -p "$deep/l1" "$deep/l2"
+	ovl_mount mnt-longpath -o lowerdir=$deep/l1:$deep/l2
+	ovl_report mnt-longpath
+fi
+ts_finalize_subtest
+
+
+# "split_dir" and "use_fd" enforce the behavior for all the mounts
+ts_init_subtest "config"
+mkdir -p etc/mount/fs.d
+echo "split_dir = always" > etc/mount/fs.d/overlay.conf
+export LIBMOUNT_CONFIG_ETCDIR="$WORKDIR/etc"
+ovl_mount mnt-config -o lowerdir=l1:l2
+ovl_report mnt-config
+unset LIBMOUNT_CONFIG_ETCDIR
+ts_finalize_subtest
+
+
+cd "$TS_TOPDIR" || exit 1
+rm -rf "$WORKDIR"
+
+ts_finalize
