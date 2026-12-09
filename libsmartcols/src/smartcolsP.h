@@ -561,13 +561,30 @@ struct libscols_filter {
 	struct list_head counters;
 
 	size_t parse_nodes;
+
 	unsigned int parsing : 1;
 };
 
-#define SCOLS_FILTER_MAX_EXPRSZ	1024
-#define SCOLS_FILTER_MAX_NODES	256
-#define SCOLS_FILTER_MAX_REGSZ	256
+/*
+ * Maximum size of a single regex string pattern within a filter.
+ */
+#define SCOLS_FILTER_MAX_REGSZ	4096
+
+/*
+ * Maximum repetition count for ERE interval bounds ({m,n}).
+ * TRE still expands {1,N} into a catenation of N nodes during
+ * compilation, so large values can cause compile-time OOM.
+ */
 #define SCOLS_FILTER_MAX_REPCNT	1024
+
+/*
+ * Upper bounds on filter expression size and node count to guard
+ * against resource exhaustion during filter parsing. The original
+ * 1024-byte limit was tight for practical use; 64 KB leaves room
+ * for complex filter expressions while still bounding memory.
+ */
+#define SCOLS_FILTER_MAX_EXPRSZ	65536
+#define SCOLS_FILTER_MAX_NODES	4096
 
 struct filter_node *__filter_new_node(enum filter_ntype type, size_t sz);
 void filter_ref_node(struct filter_node *n);
