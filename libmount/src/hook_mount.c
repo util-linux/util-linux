@@ -161,6 +161,25 @@ static inline int fsconfig_set_value(
 	return rc;
 }
 
+/*
+ * Sets the directory @path for the option @name.
+ *
+ * The @path has to be already unescaped.
+ */
+int mnt_fsconfig_set_dir(struct libmnt_context *cxt,
+			 const struct libmnt_hookset *hs,
+			 int fd, const char *name, const char *path)
+{
+	int rc;
+
+	DBG_OBJ(HOOK, hs, ul_debug("  fsconfig(name=\"%s\" value=\"%s\")",
+				name, path));
+
+	rc = fsconfig(fd, FSCONFIG_SET_STRING, name, path, 0);
+	hookset_set_syscall_status(cxt, "fsconfig", rc == 0);
+	return rc;
+}
+
 static int configure_superblock(struct libmnt_context *cxt,
 				const struct libmnt_hookset *hs,
 				int fd, int force_rwro)
@@ -168,6 +187,7 @@ static int configure_superblock(struct libmnt_context *cxt,
 	struct libmnt_optlist *ol;
 	struct libmnt_iter itr;
 	struct libmnt_opt *opt;
+	const char *type;
 	int rc = 0, has_rwro = 0;
 
 	DBG_OBJ(HOOK, hs, ul_debug(" config FS"));
@@ -175,6 +195,8 @@ static int configure_superblock(struct libmnt_context *cxt,
 	ol = mnt_context_get_optlist(cxt);
 	if (!ol)
 		return -ENOMEM;
+
+	type = mnt_context_get_mounttype(cxt);
 
 	mnt_reset_iter(&itr, MNT_ITER_FORWARD);
 
@@ -203,6 +225,16 @@ static int configure_superblock(struct libmnt_context *cxt,
 
 		if (!value && mnt_opt_is_sepnodata(opt))
 			value = "";	/* force use the value as string */
+
+		/* overlayfs layer directories are not limited by the maximum
+		 * size of the fsconfig() value, see overlayfs.c */
+		rc = mnt_overlay_set_option(cxt, hs, fd, type, name, value);
+		if (rc < 0)
+			goto done;
+		if (rc > 0) {
+			rc = 0;
+			continue;	/* already set */
+		}
 
 		rc = fsconfig_set_value(cxt, hs, fd, name, value);
 		if (rc != 0)
