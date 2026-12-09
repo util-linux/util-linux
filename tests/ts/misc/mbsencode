@@ -72,5 +72,42 @@ LC_ALL=C.UTF-8 \
 $TS_HELPER_MBSENCODE --invalid "${STRINGS[@]}" >> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
 ts_finalize_subtest
 
+# Big5 trail bytes are in the 0x40-0x7E and 0xA1-0xFE ranges, so a multibyte
+# character may contain one of the shell metacharacters '\\', '`', '|' or '~'.
+# Such a character must be hex-encoded as a whole rather than split by an
+# inserted backslash. The other metacharacters are below 0x40 and cannot be
+# Big5 trail bytes.
+BIG5_UNSAFE=' \"'"'"'$`<>&();|~'	# same as blkid --output export
+BIG5_STRINGS=(
+	$'a\xa4\x5cb'		# U+4E48, trail byte '\\'
+	$'a\xa4\x60b'		# U+4EA1, trail byte '`'
+	$'a\xa4\x7cb'		# U+5F0B, trail byte '|'
+	$'a\xa4\x7eb'		# U+624D, trail byte '~'
+	$'\xa4\xa4'			# U+4E2D, no unsafe byte
+	$'x\\y`z|~'			# ASCII metacharacters
+)
+
+ts_init_subtest "unsafe-big5"
+ts_skip_config HAVE_WIDECHAR 'No widechar support'
+
+# Use the system zh_TW.big5 locale if installed, otherwise we can compile it
+BIG5_LOCPATH=
+if ! locale -a 2>/dev/null | grep -qix 'zh_TW.big5'; then
+	BIG5_LOCPATH="$TS_OUTDIR/locale"
+	rm -rf "$BIG5_LOCPATH"
+	mkdir -p "$BIG5_LOCPATH"
+	# localedef may return non-zero on mere warnings, check the result instead
+	localedef -i zh_TW -f BIG5 "$BIG5_LOCPATH/zh_TW.big5" >/dev/null 2>&1
+	[ -e "$BIG5_LOCPATH/zh_TW.big5/LC_CTYPE" ] \
+		|| ts_skip "zh_TW.big5 locale not available"
+fi
+
+if [ "$TS_SUBSKIPPED" != "yes" ]; then
+	LOCPATH="${BIG5_LOCPATH:-$LOCPATH}" LC_ALL=zh_TW.big5 \
+	$TS_HELPER_MBSENCODE --unsafe "$BIG5_UNSAFE" "${BIG5_STRINGS[@]}" \
+		>> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
+fi
+ts_finalize_subtest
+
 ts_finalize
 
