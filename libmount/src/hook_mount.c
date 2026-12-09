@@ -162,21 +162,56 @@ static inline int fsconfig_set_value(
 }
 
 /*
- * Sets the directory @path for the option @name.
+ * Sets the directory @path for the option @name. If @use_fd is set then the
+ * directory is specified by a file descriptor, which is the only way to use a
+ * name longer than FSCONFIG_VALUE_MAX. The overlayfs layers accept a file
+ * descriptor since Linux 6.13.
  *
  * The @path has to be already unescaped.
  */
 int mnt_fsconfig_set_dir(struct libmnt_context *cxt,
 			 const struct libmnt_hookset *hs,
-			 int fd, const char *name, const char *path)
+			 int fd, const char *name, const char *path,
+			 int use_fd)
 {
-	int rc;
+	int rc, dfd;
 
-	DBG_OBJ(HOOK, hs, ul_debug("  fsconfig(name=\"%s\" value=\"%s\")",
-				name, path));
+	if (!use_fd) {
+		DBG_OBJ(HOOK, hs, ul_debug("  fsconfig(name=\"%s\" value=\"%s\")",
+					name, path));
 
-	rc = fsconfig(fd, FSCONFIG_SET_STRING, name, path, 0);
+		rc = fsconfig(fd, FSCONFIG_SET_STRING, name, path, 0);
+		hookset_set_syscall_status(cxt, "fsconfig", rc == 0);
+		return rc;
+	}
+
+	/* Note that the path is resolved by libmount here rather than by the
+	 * kernel. For unprivileged mounts we refuse symlinks, the same way as
+	 * for the other paths libmount opens on behalf of the user. */
+	if (mnt_context_is_restricted(cxt))
+		dfd = ul_open_no_symlinks(path, O_PATH | O_DIRECTORY | O_CLOEXEC, 0);
+	else
+		dfd = open(path, O_PATH | O_DIRECTORY | O_CLOEXEC);
+
+	if (dfd < 0) {
+		int errsv = errno;
+
+		/* The path is resolved by libmount, so there is no syscall
+		 * status from the kernel to report the failure. */
+		hookset_set_syscall_status(cxt, "open", 0);
+
+		DBG_OBJ(HOOK, hs, ul_debug("  failed to open '%s' [errno=%d]",
+					path, errsv));
+		errno = errsv;
+		return -errsv;
+	}
+
+	DBG_OBJ(HOOK, hs, ul_debug("  fsconfig(name=\"%s\" fd=%d [%s])",
+				name, dfd, path));
+
+	rc = fsconfig(fd, FSCONFIG_SET_FD, name, NULL, dfd);
 	hookset_set_syscall_status(cxt, "fsconfig", rc == 0);
+	close(dfd);
 	return rc;
 }
 

@@ -794,7 +794,8 @@ int mnt_open_tree(int dirfd, const char *path, unsigned long flags,
 /* hook_mount.c */
 extern int mnt_fsconfig_set_dir(struct libmnt_context *cxt,
 			const struct libmnt_hookset *hs,
-			int fd, const char *name, const char *path);
+			int fd, const char *name, const char *path,
+			int use_fd);
 
 /* overlayfs.c */
 extern int mnt_overlay_set_option(struct libmnt_context *cxt,
