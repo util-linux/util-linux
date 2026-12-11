@@ -247,15 +247,18 @@ static FILE *dump(FILE *in, const char *filename, int follow, FILE *out)
 static int gettok(char *line, char *dest, int size, int eatspace)
 {
 	int bpos, epos, eaten;
+	char *p;
 
-	bpos = strchr(line, '[') - line;
-	if (bpos < 0)
+	p = strchr(line, '[');
+	if (!p)
 		errx(EXIT_FAILURE, _("Extraneous newline in file. Exiting."));
+	bpos = p - line;
 
 	line += 1 + bpos;
-	epos = strchr(line, ']') - line;
-	if (epos < 0)
+	p = strchr(line, ']');
+	if (!p)
 		errx(EXIT_FAILURE, _("Extraneous newline in file. Exiting."));
+	epos = p - line;
 
 	line[epos] = '\0';
 	eaten = bpos + epos + 1;
@@ -273,22 +276,24 @@ static int gettok(char *line, char *dest, int size, int eatspace)
 static void undump(FILE *in, FILE *out)
 {
 	struct utmpx ut;
-	char s_addr[INET6_ADDRSTRLEN + 1], s_time[29] = {}, *linestart, *line;
+	char s_addr[INET6_ADDRSTRLEN + 1] = {}, s_time[29] = {}, *linestart, *line;
 
 	linestart = xmalloc(1024 * sizeof(*linestart));
 	s_time[28] = 0;
 
 	while (fgets(linestart, 1023, in)) {
+		int eaten = 0;
+
 		line = linestart;
 		memset(&ut, '\0', sizeof(ut));
 
-		if (sscanf(line, "[%hd] [%d] [%4c] ",
-				&ut.ut_type, &ut.ut_pid, ut.ut_id) != 3) {
+		if (sscanf(line, "[%hd] [%d] [%4c] %n",
+				&ut.ut_type, &ut.ut_pid, ut.ut_id, &eaten) != 3) {
 			warnx(_("parse error: %s"), line);
 			continue;
 		}
 
-		line += 19;
+		line += eaten;
 		line += gettok(line, ut.ut_user, sizeof(ut.ut_user), 1);
 		line += gettok(line, ut.ut_line, sizeof(ut.ut_line), 1);
 		line += gettok(line, ut.ut_host, sizeof(ut.ut_host), 1);

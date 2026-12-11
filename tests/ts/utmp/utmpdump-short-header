@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+
+# This file is part of util-linux.
+#
+# This file is free software; you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation; either version 2 of the License, or
+# (at your option) any later version.
+#
+# This file is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+
+TS_TOPDIR="${0%/*}/../.."
+TS_DESC="short header"
+
+. "$TS_TOPDIR"/functions.sh
+ts_init "$*"
+
+# this test is arch independent, no need for utmp_functions.sh
+ts_check_test_command "$TS_CMD_UTMPDUMP"
+
+export LANG=C
+export TZ=Asia/Tokyo
+IN_TXT=${TS_OUTDIR}/${TS_TESTNAME}.in
+OUT_BIN=${TS_OUTDIR}/${TS_TESTNAME}.bin
+OUT_TXT=${TS_OUTDIR}/${TS_TESTNAME}.txt
+
+echo "no output expected" > "$TS_OUTPUT"
+
+# "utmpdump -r" used to skip a fixed number of bytes behind the
+# [type] [pid] [id] header, which only matches what utmpdump itself
+# prints.  A hand-written dump with an unpadded PID has a shorter header
+# and all the remaining fields shifted by one.
+printf '%s\n' '[7] [1] [ts/1] [torvalds] [ts/2] [localhost] [127.0.0.1] [2026-01-01T00:00:00,000000+00:00]' > "$IN_TXT"
+
+{
+	"$TS_CMD_UTMPDUMP" -r "$IN_TXT" > "$OUT_BIN" 2>/dev/null || echo "undump failed"
+	"$TS_CMD_UTMPDUMP" "$OUT_BIN" > "$OUT_TXT" 2>/dev/null || echo "dump failed"
+	if ! grep -q '^\[7\] \[00001\] \[ts/1\] \[torvalds\] \[ts/2' "$OUT_TXT"; then
+		echo "fields shifted:"
+		cat "$OUT_TXT"
+	fi
+
+	# a line that ends inside the header must not produce a record
+	printf '%s\n' '[1] [1] [abcd]' > "$IN_TXT"
+	"$TS_CMD_UTMPDUMP" -r "$IN_TXT" > "$OUT_BIN" 2>/dev/null
+	if [ -s "$OUT_BIN" ]; then
+		echo "truncated line produced a record"
+	fi
+} >> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
+
+rm -f "$IN_TXT" "$OUT_BIN" "$OUT_TXT"
+
+ts_finalize
