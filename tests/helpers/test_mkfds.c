@@ -101,6 +101,7 @@ static void __attribute__((__noreturn__)) usage(FILE *out, int status)
 	fputs(" -t, --timeout <sec>           timeout in seconds\n", out);
 	fputs(" -w, --wait-with <multiplexer> use MULTIPLEXER for waiting events\n", out);
 	fputs(" -W, --multiplexers            list multiplexers\n", out);
+	fputs("     --drop-privilege          drop privilege via setuid(1)\n", out);
 
 	fputs("\n", out);
 	fputs("Examples:\n", out);
@@ -6019,9 +6020,13 @@ int main(int argc, char **argv)
 	unsigned int timeout = 0;
 	int tfd = -1;
 	bool expired = false;
+	bool drop_privilege = false;
 
 	struct multiplexer *wait_event = NULL;
 
+	enum {
+		OPT_DROP_PRIVILEGE = CHAR_MAX + 1,
+	};
 	static const struct option longopts[] = {
 		{ "is-available",required_argument,NULL, 'a' },
 		{ "list",	no_argument, NULL, 'l' },
@@ -6034,6 +6039,7 @@ int main(int argc, char **argv)
 		{ "timeout",	required_argument, NULL, 't' },
 		{ "wait-with",  required_argument, NULL, 'w' },
 		{ "multiplexers",no_argument,NULL, 'W' },
+		{ "drop-privilege", no_argument, NULL, OPT_DROP_PRIVILEGE },
 		{ "help",	no_argument, NULL, 'h' },
 		{ NULL, 0, NULL, 0 },
 	};
@@ -6085,10 +6091,16 @@ int main(int argc, char **argv)
 		case 'X':
 			monitor_stdin = false;
 			break;
+		case OPT_DROP_PRIVILEGE:
+			drop_privilege = true;
+			break;
 		default:
 			usage(stderr, EXIT_FAILURE);
 		}
 	}
+
+	if (drop_privilege && setuid(1) == -1)
+		err(EXIT_FAILURE, "failed to drop privilege");
 
 	if (optind == argc)
 		errx(EXIT_FAILURE, "no file descriptor specification given");
