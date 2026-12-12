@@ -169,7 +169,7 @@ static int map_ids(struct list_head *idmap, pid_t pid)
 			 * The kernel only takes <= 4k for writes to
 			 * /proc/<pid>/{g,u}id_map
 			 */
-			if (fill <= 0)
+			if (fill <= 0 || fill >= left)
 				return errno = EINVAL, -1;
 
 			pos += fill;
