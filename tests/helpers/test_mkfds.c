@@ -102,6 +102,7 @@ static void __attribute__((__noreturn__)) usage(FILE *out, int status)
 	fputs(" -w, --wait-with <multiplexer> use MULTIPLEXER for waiting events\n", out);
 	fputs(" -W, --multiplexers            list multiplexers\n", out);
 	fputs("     --drop-privilege          drop privilege via setuid(1)\n", out);
+	fputs("     --dumpable <0|1>          set PR_SET_DUMPABLE flag\n", out);
 
 	fputs("\n", out);
 	fputs("Examples:\n", out);
@@ -6021,11 +6022,13 @@ int main(int argc, char **argv)
 	int tfd = -1;
 	bool expired = false;
 	bool drop_privilege = false;
+	int dumpable = -1;
 
 	struct multiplexer *wait_event = NULL;
 
 	enum {
 		OPT_DROP_PRIVILEGE = CHAR_MAX + 1,
+		OPT_DUMPABLE,
 	};
 	static const struct option longopts[] = {
 		{ "is-available",required_argument,NULL, 'a' },
@@ -6040,6 +6043,7 @@ int main(int argc, char **argv)
 		{ "wait-with",  required_argument, NULL, 'w' },
 		{ "multiplexers",no_argument,NULL, 'W' },
 		{ "drop-privilege", no_argument, NULL, OPT_DROP_PRIVILEGE },
+		{ "dumpable",	required_argument, NULL, OPT_DUMPABLE },
 		{ "help",	no_argument, NULL, 'h' },
 		{ NULL, 0, NULL, 0 },
 	};
@@ -6094,6 +6098,14 @@ int main(int argc, char **argv)
 		case OPT_DROP_PRIVILEGE:
 			drop_privilege = true;
 			break;
+		case OPT_DUMPABLE:
+			if (strcmp(optarg, "0") == 0)
+				dumpable = 0;
+			else if (strcmp(optarg, "1") == 0)
+				dumpable = 1;
+			else
+				errx(EXIT_FAILURE, "invalid dumpable value: %s (expected 0 or 1)", optarg);
+			break;
 		default:
 			usage(stderr, EXIT_FAILURE);
 		}
@@ -6101,6 +6113,8 @@ int main(int argc, char **argv)
 
 	if (drop_privilege && setuid(1) == -1)
 		err(EXIT_FAILURE, "failed to drop privilege");
+	if (dumpable >= 0 && prctl(PR_SET_DUMPABLE, dumpable) == -1)
+		err(EXIT_FAILURE, "failed to set dumpable");
 
 	if (optind == argc)
 		errx(EXIT_FAILURE, "no file descriptor specification given");
