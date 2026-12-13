@@ -1608,16 +1608,25 @@ static void read_mountinfo(FILE *mountinfo, struct mnt_namespace *mnt_ns)
 	}
 }
 
-static void read_mountinfo_in_mntns(FILE *mountinfo, struct mnt_namespace *mnt_ns,
+static bool read_mountinfo_in_mntns(struct path_cxt *pc,
+				    struct mnt_namespace *mnt_ns,
 				    int mntns_fd)
 {
+	FILE *mountinfo;
+
 	if (mntns_fd >= 0 && setns(mntns_fd, CLONE_NEWNS) < 0)
 		mntns_fd = -1;
 
-	read_mountinfo(mountinfo, mnt_ns);
+	mountinfo = ul_path_fopen(pc, "r", "mountinfo");
+	if (mountinfo) {
+		read_mountinfo(mountinfo, mnt_ns);
+		fclose(mountinfo);
+	}
 
 	if (mntns_fd >= 0)
 		setns(self_mntns_fd, CLONE_NEWNS);
+
+	return mountinfo != NULL;
 }
 
 static void initialize_ipc_table(void)
@@ -2263,18 +2272,13 @@ static void read_process(struct lsfd_control *ctl, struct path_cxt *pc,
 	 * The backing device for "nsfs" is solved here.
 	 */
 	if (proc->mnt_ns == NULL || !proc->mnt_ns->read_mountinfo) {
-		FILE *mountinfo = ul_path_fopen(pc, "r", "mountinfo");
-		if (mountinfo) {
-			int mntns_fd = -1;
-			if (proc->mnt_ns && (self_mntns_id != proc->mnt_ns->id))
-				mntns_fd = ul_path_open(pc, O_RDONLY, "ns/mnt");
-			read_mountinfo_in_mntns(mountinfo, proc->mnt_ns, mntns_fd);
-			if (mntns_fd >= 0)
-				close(mntns_fd);
-			if (proc->mnt_ns)
-				proc->mnt_ns->read_mountinfo = true;
-			fclose(mountinfo);
-		}
+		int mntns_fd = -1;
+		if (proc->mnt_ns && (self_mntns_id != proc->mnt_ns->id))
+			mntns_fd = ul_path_open(pc, O_RDONLY, "ns/mnt");
+		if (read_mountinfo_in_mntns(pc, proc->mnt_ns, mntns_fd) && proc->mnt_ns)
+			proc->mnt_ns->read_mountinfo = true;
+		if (mntns_fd >= 0)
+			close(mntns_fd);
 	}
 
 	/* 3/3. read /proc/$pid/ns/{the other namespaces including net}
