@@ -174,7 +174,7 @@ int main(int argc, char *argv[])
 			len = read_line(sep, buf, bufsiz, fp);
 
 			/* This is my hack from setpwnam.c -janl */
-			while (len == bufsiz && !feof(fp)) {
+			while (len == bufsiz && buf[len - 1] != sep && !feof(fp)) {
 				/* Extend input buffer if it failed getting the whole line */
 				/* So now we double the buffer size */
 				bufsiz *= 2;

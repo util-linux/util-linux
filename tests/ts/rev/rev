@@ -31,6 +31,10 @@ echo >> "$TS_OUTPUT"
 printf "abc\000123" | $TS_CMD_REV --zero | tr '\0' '|' >> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
 echo >> "$TS_OUTPUT"
 
+# A line that exactly fills the initial buffer must not be joined
+# with the next line.
+{ printf '%8191s\n' x; echo abc; } | $TS_CMD_REV | tail -n 1 >> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
+
 # Invalid and incomplete UTF-8 must be rejected rather than treated as EOF.
 for input in '\x9b\n' '\xc3(\n' '\xe2\x82'; do
 	printf '%b' "$input" | LC_ALL=C.UTF-8 "$TS_CMD_REV" \
