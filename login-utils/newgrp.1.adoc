@@ -31,6 +31,8 @@ The same person remains logged in, and the current directory is unchanged, but c
 
 If no group is specified, the GID is changed to the login GID.
 
+The new group is also added to the supplementary groups, unless it is already there. The other supplementary groups are kept.
+
 An optional command can be specified, which is invoked after group change instead of the user's shell.
 
 == OPTIONS

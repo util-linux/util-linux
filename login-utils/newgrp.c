@@ -175,6 +175,42 @@ static int allow_setgid(const struct passwd *pe, const struct group *ge)
 	return FALSE;
 }
 
+/* Add the group to the supplementary groups, as newgrp from shadow-utils
+ * does. Failures are not fatal, the GID is changed anyway. */
+static void add_supp_group(gid_t gid)
+{
+	gid_t *groups;
+	long max;
+	int n, i;
+
+	n = getgroups(0, NULL);
+	if (n < 0) {
+		warn(_("getgroups() failed"));
+		return;
+	}
+	groups = xcalloc(n + 1, sizeof(*groups));
+	n = getgroups(n, groups);
+	if (n < 0) {
+		warn(_("getgroups() failed"));
+		goto done;
+	}
+	for (i = 0; i < n; i++) {
+		if (groups[i] == gid)
+			goto done;
+	}
+
+	max = sysconf(_SC_NGROUPS_MAX);
+	if (max >= 0 && n >= max) {
+		warnx(_("too many supplementary groups"));
+		goto done;
+	}
+	groups[n++] = gid;
+	if (setgroups(n, groups) < 0)
+		warn(_("setgroups() failed"));
+done:
+	free(groups);
+}
+
 static void __attribute__((__noreturn__)) usage(void)
 {
 	FILE *out = stdout;
@@ -198,6 +234,7 @@ int main(int argc, char *argv[])
 	struct passwd *pw_entry;
 	struct group *gr_entry;
 	char *shell, *command = NULL;
+	gid_t gid;
 	int ch;
 	static const struct option longopts[] = {
 		{"version", no_argument, NULL, 'V'},
@@ -233,18 +270,21 @@ int main(int argc, char *argv[])
 	}
 
 	if (argc <= optind) {
-		if (setgid(pw_entry->pw_gid) < 0)
-			err(EXIT_FAILURE, _("setgid() failed"));
+		gid = pw_entry->pw_gid;
 	} else {
 		errno = 0;
-		gr_entry = ul_getgrp_str(argv[optind++], NULL);
+		gr_entry = ul_getgrp_str(argv[optind++], &gid);
 		if (!gr_entry)
 			err(EXIT_FAILURE, _("no such group"));
 		if (!allow_setgid(pw_entry, gr_entry))
 			errx(EXIT_FAILURE, _("permission denied"));
-		if (setgid(gr_entry->gr_gid) < 0)
-			err(EXIT_FAILURE, _("setgid() failed"));
 	}
+
+	/* must be done before the privileges are dropped */
+	add_supp_group(gid);
+
+	if (setgid(gid) < 0)
+		err(EXIT_FAILURE, _("setgid() failed"));
 
 	if (setuid(getuid()) < 0)
 		err(EXIT_FAILURE, _("setuid() failed"));
