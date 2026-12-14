@@ -373,6 +373,10 @@ option('hwclock-gplv3', type : 'boolean',
        value : true,
        description : 'use datetime parsing GPLv3 code for hwclock')
 
+option('makeinstall-setuid', type : 'boolean',
+       value : true,
+       description : 'do setuid chmod operations during install')
+
 option('tty-setgid', type : 'boolean',
        value : true,
        description : 'setgid tty group for wall and write programs')
