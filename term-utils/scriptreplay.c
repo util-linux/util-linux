@@ -352,7 +352,12 @@ main(int argc, char *argv[])
 						divi = 0.1;
 					replay_set_delay_div(setup, divi);
 				} else if (ch == 'C') { /* Right arrow */
-					rc = replay_emit_step_data(setup, step, STDOUT_FILENO);
+					/* The first step is read in the loop
+					 * below, so there may be nothing to
+					 * emit yet.
+					 */
+					rc = step ? replay_emit_step_data(setup,
+							step, STDOUT_FILENO) : 0;
 					if (!rc)
 						rc = replay_get_next_step(setup, streams, &step);
 					if (!rc) {
