@@ -48,4 +48,11 @@ $TS_CMD_COLCRT - -2 $TS_SELF/underlines >> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
 echo "return value: $?" >> "$TS_OUTPUT"
 ts_finalize_subtest
 
+# a line longer than OUTPUT_COLS must not end the output when the
+# input is a pipe (no seeking)
+ts_init_subtest 'long-line-pipe'
+{ printf '%0200d\n' 0; echo next; } | $TS_CMD_COLCRT >> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
+echo "return value: $?" >> "$TS_OUTPUT"
+ts_finalize_subtest
+
 ts_finalize
