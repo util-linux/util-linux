@@ -27,6 +27,8 @@ struct ul_buffer {
 	char *encoded;		/* encoded data (from mbs_safe_encode_to_buffer)) */
 	size_t encoded_sz;	/* space allocated for encoded data */
 
+	int mbs_flags;		/* UL_MBS_* for the encode and width functions */
+
 	size_t *ptrs;		/* saved positions; offset from BEGIN plus 1, zero means unset */
 	size_t nptrs;		/* number of saved positions */
 };
@@ -47,6 +49,13 @@ char *ul_buffer_steal_string(struct ul_buffer *buf);
 
 int ul_buffer_is_empty(struct ul_buffer *buf);
 void ul_buffer_set_chunksize(struct ul_buffer *buf, size_t sz);
+
+/*
+ * Caches the UL_MBS_* flags the encode and width functions are called with,
+ * so that the locale is not queried for every string. Unset means no flag.
+ */
+void ul_buffer_set_mbs_flags(struct ul_buffer *buf, int flags);
+
 void ul_buffer_refer_string(struct ul_buffer *buf, char *str);
 int ul_buffer_alloc_data(struct ul_buffer *buf, size_t sz);
 int ul_buffer_append_data(struct ul_buffer *buf, const char *data, size_t sz);

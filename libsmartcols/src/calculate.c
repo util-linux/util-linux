@@ -57,8 +57,8 @@ static int count_cell_width(struct libscols_table *tb,
 	data = ul_buffer_get_data(buf, NULL, NULL);
 	if (data) {
 		len = scols_table_is_noencoding(tb) ?
-			mbs_width(data, ul_mbs_locale_flags()) :
-			mbs_safe_width(data, ul_mbs_locale_flags());
+			mbs_width(data, tb->mbs_flags) :
+			mbs_safe_width(data, tb->mbs_flags);
 
 		if (len == (size_t) -1)		/* ignore broken multibyte strings */
 			len = 0;
@@ -176,7 +176,7 @@ static int count_column_width(struct libscols_table *tb,
 	    (data = scols_cell_get_data(&cl->header))) {
 
 		size_t len = scols_table_is_noencoding(tb) ?
-				mbs_width(data, ul_mbs_locale_flags()) : mbs_safe_width(data, ul_mbs_locale_flags());
+				mbs_width(data, tb->mbs_flags) : mbs_safe_width(data, tb->mbs_flags);
 
 		st->width_min = max(st->width_min, len);
 	} else
@@ -424,8 +424,8 @@ int __scols_calculate(struct libscols_table *tb, struct ul_buffer *buf)
 	DBG_OBJ(TAB, tb, ul_debug("-----calculate-(termwidth=%zu, outwidth=%zu)-----", tb->termwidth, tb->outwidth));
 	tb->is_dummy_print = 1;
 	colsepsz = scols_table_is_noencoding(tb) ?
-			mbs_width(colsep(tb), ul_mbs_locale_flags()) :
-			mbs_safe_width(colsep(tb), ul_mbs_locale_flags());
+			mbs_width(colsep(tb), tb->mbs_flags) :
+			mbs_safe_width(colsep(tb), tb->mbs_flags);
 
 	if (has_groups(tb))
 		group_ncolumns = 1;

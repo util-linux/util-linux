@@ -373,6 +373,7 @@ static void print_empty_cell(struct libscols_table *tb,
 
 		if (ul_buffer_alloc_data(&art, bufsz) != 0)
 			goto done;
+		ul_buffer_set_mbs_flags(&art, tb->mbs_flags);
 
 		if (cl->is_groups)
 			groups_ascii_art_to_buffer(tb, ln, &art, 1);
@@ -975,7 +976,7 @@ int __scols_print_title(struct libscols_table *tb)
 			goto done;
 		}
 
-		if (!mbs_safe_encode_to_buffer(tb->title.data, &len, buf, bufsz, NULL, ul_mbs_locale_flags()) ||
+		if (!mbs_safe_encode_to_buffer(tb->title.data, &len, buf, bufsz, NULL, tb->mbs_flags) ||
 		    !len || len == (size_t) -1) {
 			rc = -EINVAL;
 			goto done;
@@ -1249,6 +1250,10 @@ int __scols_initialize_printing(struct libscols_table *tb, struct ul_buffer *buf
 	int rc;
 
 	DBG_OBJ(TAB, tb, ul_debug("initialize printing"));
+
+	/* evaluate the locale once for the whole output */
+	tb->mbs_flags = ul_mbs_locale_flags();
+	ul_buffer_set_mbs_flags(buf, tb->mbs_flags);
 
 	if (!tb->symbols) {
 		rc = scols_table_set_default_symbols(tb);

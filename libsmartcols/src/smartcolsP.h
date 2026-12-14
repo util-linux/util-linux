@@ -257,6 +257,7 @@ struct libscols_table {
 	struct ul_jsonwrt	json;		/* JSON formatting */
 
 	int	format;		/* SCOLS_FMT_* */
+	int	mbs_flags;	/* UL_MBS_* for the encode and width functions */
 
 	size_t	termlines_used;	/* printed line counter */
 	size_t	header_next;	/* where repeat header */

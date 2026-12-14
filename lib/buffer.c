@@ -114,6 +114,11 @@ size_t ul_buffer_get_pointer_length(struct ul_buffer *buf, unsigned short ptr_id
 	return 0;
 }
 
+void ul_buffer_set_mbs_flags(struct ul_buffer *buf, int flags)
+{
+	buf->mbs_flags = flags;
+}
+
 /* returns width of data in safe encoding (from the begin to the pointer) */
 size_t ul_buffer_get_safe_pointer_width(struct ul_buffer *buf, unsigned short ptr_idx)
 {
@@ -122,7 +127,7 @@ size_t ul_buffer_get_safe_pointer_width(struct ul_buffer *buf, unsigned short pt
 	if (!len)
 		return 0;
 
-	return mbs_safe_nwidth(buf->begin, len, NULL, ul_mbs_locale_flags());
+	return mbs_safe_nwidth(buf->begin, len, NULL, buf->mbs_flags);
 }
 
 void ul_buffer_refer_string(struct ul_buffer *buf, char *str)
@@ -253,7 +258,7 @@ char *ul_buffer_get_data(struct ul_buffer *buf, size_t *sz, size_t *width)
 	if (sz)
 		*sz = buf->end - buf->begin;
 	if (width)
-		*width = buf->begin && *buf->begin ? mbs_width(buf->begin, ul_mbs_locale_flags()) : 0;
+		*width = buf->begin && *buf->begin ? mbs_width(buf->begin, buf->mbs_flags) : 0;
 	return buf->begin;
 }
 
@@ -300,7 +305,8 @@ char *ul_buffer_get_safe_data(struct ul_buffer *buf, size_t *sz, size_t *width, 
 		buf->encoded_sz = encsz;
 	}
 
-	res = mbs_safe_encode_to_buffer(data, &wsz, buf->encoded, buf->encoded_sz, safechars, ul_mbs_locale_flags());
+	res = mbs_safe_encode_to_buffer(data, &wsz, buf->encoded, buf->encoded_sz,
+					safechars, buf->mbs_flags);
 	if (!res || !wsz || wsz == (size_t) -1)
 		goto nothing;
 

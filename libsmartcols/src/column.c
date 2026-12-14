@@ -629,6 +629,8 @@ size_t scols_wrapnl_chunksize(const struct libscols_column *cl __attribute__((un
 		void *userdata __attribute__((unused)))
 {
 	size_t sum = 0;
+	int noenc = cl->table && scols_table_is_noencoding(cl->table);
+	int flags = cl->table ? cl->table->mbs_flags : 0;
 
 	while (data && *data) {
 		const char *p;
@@ -636,14 +638,12 @@ size_t scols_wrapnl_chunksize(const struct libscols_column *cl __attribute__((un
 
 		p = strchr(data, '\n');
 		if (p) {
-			sz = cl->table && scols_table_is_noencoding(cl->table) ?
-					mbs_nwidth(data, p - data, ul_mbs_locale_flags()) :
-					mbs_safe_nwidth(data, p - data, NULL, ul_mbs_locale_flags());
+			sz = noenc ? mbs_nwidth(data, p - data, flags) :
+				     mbs_safe_nwidth(data, p - data, NULL, flags);
 			p++;
 		} else {
-			sz = cl->table && scols_table_is_noencoding(cl->table) ?
-					mbs_width(data, ul_mbs_locale_flags()) :
-					mbs_safe_width(data, ul_mbs_locale_flags());
+			sz = noenc ? mbs_width(data, flags) :
+				     mbs_safe_width(data, flags);
 		}
 		sum = max(sum, sz);
 		data = p;
