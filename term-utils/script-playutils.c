@@ -585,7 +585,10 @@ int replay_emit_step_data(struct replay_setup *stp, struct replay_step *step, in
 		break;		/* continue with real data */
 	}
 
-	assert(step->size);
+	/* size=0 is a valid delay-only timing step; skip data I/O */
+	if (!step->size)
+		return 0;
+
 	assert(step->data);
 	assert(step->data->fp);
 

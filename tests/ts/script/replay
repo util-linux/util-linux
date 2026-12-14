@@ -151,4 +151,28 @@ replay_delay "1.-00001"				# negative microseconds
 ts_finalize_subtest
 
 
+#
+# Empty (size=0) timing steps are delay-only and must not abort.
+# See https://github.com/util-linux/util-linux/issues/4816
+#
+ts_init_subtest "empty-timing-step"
+EMPTY_TIMING="$TS_OUTDIR/${TS_TESTNAME}-empty-timing"
+EMPTY_LOG="$TS_OUTDIR/${TS_TESTNAME}-empty-typescript"
+: >"$EMPTY_LOG"
+
+# classic timing format
+printf '0.1 0\n' >"$EMPTY_TIMING"
+$TS_CMD_SCRIPTREPLAY "$EMPTY_TIMING" "$EMPTY_LOG" </dev/null >/dev/null 2>>"$TS_ERRLOG"
+echo "classic-rc=$?" >>"$TS_OUTPUT"
+
+# multistream timing format
+printf 'O 0.1 0\n' >"$EMPTY_TIMING"
+$TS_CMD_SCRIPTREPLAY \
+	--log-out "$EMPTY_LOG" \
+	--log-timing "$EMPTY_TIMING" \
+	</dev/null >/dev/null 2>>"$TS_ERRLOG"
+echo "multistream-rc=$?" >>"$TS_OUTPUT"
+ts_finalize_subtest
+
+
 ts_finalize
