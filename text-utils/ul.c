@@ -309,8 +309,9 @@ static void indicate_attribute(struct ul_ctl *ctl)
 		}
 	}
 
-	for (*p = ' '; *p == ' '; p--)
-		*p = 0;
+	*p = 0;
+	while (p > buf && p[-1] == ' ')
+		*--p = 0;
 
 	fputws(buf, stdout);
 	putwchar('\n');
@@ -362,8 +363,9 @@ static void overstrike(struct ul_ctl *ctl)
 	}
 
 	putwchar('\r');
-	for (*p = ' '; *p == ' '; p--)
-		*p = 0;
+	*p = 0;
+	while (p > buf && p[-1] == ' ')
+		*--p = 0;
 	fputws(buf, stdout);
 
 	if (had_bold) {
