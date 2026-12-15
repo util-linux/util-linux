@@ -1,0 +1,4 @@
+expr: NUM == "nan"
+
+NAME NUM
+aaaa nan

@@ -93,6 +93,8 @@ FILTERS["le2"]='NUM <= 100.5'
 
 FILTERS["as-string"]='NUM == "100"'
 FILTERS["as-string2"]='NUM == "100.5"'
+# more than 6 significant digits, "%Lg" would reduce it to 6.78993e+08
+FILTERS["as-string3"]='NUM == "678993321"'
 
 for name in "${!FILTERS[@]}"; do
 	ts_init_subtest "$prefix-$name"
@@ -104,6 +106,30 @@ for name in "${!FILTERS[@]}"; do
 		--column $TS_SELF/files/col-float \
 		$TS_SELF/files/data-string \
 		$TS_SELF/files/data-float \
+	>> "$TS_OUTPUT" 2> /dev/null
+	ts_finalize_subtest
+done
+FILTERS=()
+
+### Float values not convertible to an integer
+#
+prefix="float-special"
+declare -A FILTERS
+
+FILTERS["nan"]='NUM == "nan"'
+FILTERS["inf"]='NUM == "inf"'
+FILTERS["neg-inf"]='NUM == "-inf"'
+
+for name in "${!FILTERS[@]}"; do
+	ts_init_subtest "$prefix-$name"
+	echo "expr: ${FILTERS[$name]}" >> "$TS_OUTPUT"
+	echo >> "$TS_OUTPUT"
+	ts_run $TESTPROG --nlines 4 --width 80 \
+		--filter "${FILTERS[$name]}" \
+		--column $TS_SELF/files/col-name \
+		--column $TS_SELF/files/col-float \
+		$TS_SELF/files/data-string \
+		$TS_SELF/files/data-float-special \
 	>> "$TS_OUTPUT" 2> /dev/null
 	ts_finalize_subtest
 done
@@ -121,6 +147,7 @@ declare -A FILTERS
 FILTERS["eq"]='NUM == 100.5'
 FILTERS["gt"]='NUM > 100.5'
 FILTERS["lt"]='NUM < 100.5'
+FILTERS["as-string"]='NUM == "100.5"'
 
 comma_locale=""
 locales=$(locale -a 2>/dev/null)
