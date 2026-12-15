@@ -84,7 +84,7 @@ size_t mbs_nwidth(const char *buf, size_t bufsz)
 		}
 #ifdef HAVE_WIDECHAR
 		wchar_t wc;
-		size_t len = mbrtowc(&wc, p, MB_CUR_MAX, &st);
+		size_t len = mbrtowc(&wc, p, last + 1 - p, &st);
 
 		if (len == 0)
 			break;
@@ -142,7 +142,7 @@ size_t mbs_safe_nwidth(const char *buf, size_t bufsz, size_t *sz)
 #ifdef HAVE_WIDECHAR
 		else {
 			wchar_t wc;
-			size_t len = mbrtowc(&wc, p, MB_CUR_MAX, &st);
+			size_t len = mbrtowc(&wc, p, last + 1 - p, &st);
 
 			if (len == 0)
 				break;
@@ -235,12 +235,13 @@ char *mbs_safe_encode_to_buffer(const char *s, size_t *width, char *buf, size_t 
 #ifdef HAVE_WIDECHAR
 		else {
 			wchar_t wc;
-			size_t len = mbrtowc(&wc, p, MB_CUR_MAX, &st);
+			size_t len = mbrtowc(&wc, p, sz - (p - s), &st);
 
 			if (len == 0)
 				break;		/* end of string */
 
 			if (len == (size_t) -1 || len == (size_t) -2) {
+				memset(&st, 0, sizeof(st));
 				len = 1;
 				/*
 				 * Not valid multibyte sequence -- maybe it's
@@ -333,7 +334,7 @@ char *mbs_invalid_encode_to_buffer(const char *s, size_t *width, char *buf, size
 	while (p && *p) {
 #ifdef HAVE_WIDECHAR
 		wchar_t wc;
-		size_t len = mbrtowc(&wc, p, MB_CUR_MAX, &st);
+		size_t len = mbrtowc(&wc, p, sz - (p - s), &st);
 #else
 		size_t len = 1;
 #endif
@@ -342,6 +343,7 @@ char *mbs_invalid_encode_to_buffer(const char *s, size_t *width, char *buf, size
 			break;		/* end of string */
 
 		if (len == (size_t) -1 || len == (size_t) -2) {
+			memset(&st, 0, sizeof(st));
 			len = 1;
 			/*
 			 * Not valid multibyte sequence -- maybe it's

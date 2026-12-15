@@ -45,6 +45,17 @@ STRINGS=(
 	$'\xe8\xe1\xf9\xa7'
 )
 
+# A valid prefix of a longer character at the very end of the string. These
+# make mbrtowc() report an incomplete sequence and leave the partial
+# character in the conversion state; the encoders have to drop that state
+# instead of completing the sequence from a byte they already skipped.
+TRUNCATED=(
+	$'abc\xf0\x9f\x98'	# 3 of the 4 bytes of U+1F61F
+	$'abc\xc3'		# 1 of the 2 bytes of U+00E9
+	$'\xe4\xba'		# 2 of the 3 bytes of U+4EAC
+	$'ab\xf0\x9f\x98\x80cd'	# the same character, complete
+)
+
 if grep -q '^#define HAVE_WIDECHAR' ${top_builddir}/config.h ;then
 	HAVE_WIDECHAR=true
 else
@@ -70,6 +81,18 @@ ts_init_subtest "invalid-utf8"
 ts_skip_config HAVE_WIDECHAR 'No widechar support'
 LC_ALL=C.UTF-8 \
 $TS_HELPER_MBSENCODE --invalid "${STRINGS[@]}" >> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
+ts_finalize_subtest
+
+ts_init_subtest "safe-truncated"
+ts_skip_config HAVE_WIDECHAR 'No widechar support'
+LC_ALL=C.UTF-8 \
+$TS_HELPER_MBSENCODE --safe "${TRUNCATED[@]}" >> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
+ts_finalize_subtest
+
+ts_init_subtest "invalid-truncated"
+ts_skip_config HAVE_WIDECHAR 'No widechar support'
+LC_ALL=C.UTF-8 \
+$TS_HELPER_MBSENCODE --invalid "${TRUNCATED[@]}" >> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
 ts_finalize_subtest
 
 ts_finalize
