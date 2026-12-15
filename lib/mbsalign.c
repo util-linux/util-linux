@@ -88,12 +88,14 @@ size_t mbs_nwidth(const char *buf, size_t bufsz)
 
 		if (len == 0)
 			break;
-		if (len > 0 && iswprint(wc)) {
+		if (len == (size_t) -1 || len == (size_t) -2) {
+			memset(&st, 0, sizeof(st));
+			len = 1;
+		} else if (iswprint(wc)) {
 			int x = wcwidth(wc);
 			if (x > 0)
 				width += x;
-		} else if (len == (size_t) -1 || len == (size_t) -2)
-			len = 1;
+		}
 		p += len;
 #else
 		if (isprint((unsigned char) *p))
@@ -146,6 +148,7 @@ size_t mbs_safe_nwidth(const char *buf, size_t bufsz, size_t *sz)
 				break;
 
 			if (len == (size_t) -1 || len == (size_t) -2) {
+				memset(&st, 0, sizeof(st));
 				len = 1;
 				if (isprint((unsigned char) *p))
 					width += 1, bytes += 1;
