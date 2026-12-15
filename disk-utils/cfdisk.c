@@ -167,6 +167,9 @@ static volatile sig_atomic_t sig_die;
 static size_t ui_lines;
 static size_t ui_cols;
 
+/* UL_MBS_* flags for the current locale, evaluated once in main() */
+static int ui_mbs_flags;
+
 /* menu item */
 struct cfdisk_menuitem {
 	int		key;		/* keyboard shortcut */
@@ -676,7 +679,7 @@ static void __attribute__((__format__ (__printf__, 3, 0)))
 
 	xvasprintf(&buf, fmt, ap);
 
-	width = mbs_safe_width(buf, ul_mbs_locale_flags());
+	width = mbs_safe_width(buf, ui_mbs_flags);
 	if (width > (size_t) ui_cols) {
 		char *p = strrchr(buf + ui_cols, ' ');
 		if (!p)
@@ -910,7 +913,7 @@ static struct cfdisk_menu *menu_push(
 
 	for (d = m->items; d->name; d++) {
 		const char *name = _(d->name);
-		size_t len = mbs_safe_width(name, ul_mbs_locale_flags());
+		size_t len = mbs_safe_width(name, ui_mbs_flags);
 		if (len > m->width)
 			m->width = len;
 		m->nitems++;
@@ -945,7 +948,7 @@ static void menu_set_title(struct cfdisk_menu *m, const char *title)
 	char *str = NULL;
 
 	if (title) {
-		size_t len =  mbs_safe_width(title, ul_mbs_locale_flags());
+		size_t len =  mbs_safe_width(title, ui_mbs_flags);
 		if (len + MENU_TITLE_PADDING > m->width)
 			m->width = len + MENU_TITLE_PADDING;
 		str = xstrdup(title);
@@ -1870,7 +1873,7 @@ static ssize_t ui_get_string(const char *prompt,
 
 	if (prompt) {
 		mvaddstr(ln, cl, prompt);
-		cl += mbs_safe_width(prompt, ul_mbs_locale_flags());
+		cl += mbs_safe_width(prompt, ui_mbs_flags);
 	}
 
 	edit = mbs_new_edit(buf, len, ui_cols - cl);
@@ -2817,6 +2820,7 @@ int main(int argc, char *argv[])
 	};
 
 	setlocale(LC_ALL, "");
+	ui_mbs_flags = ul_mbs_locale_flags();
 	bindtextdomain(PACKAGE, LOCALEDIR);
 	textdomain(PACKAGE);
 	close_stdout_atexit();

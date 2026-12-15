@@ -18,6 +18,8 @@ struct mbs_editor {
 	size_t  cur_bytes;	/* number of chars in bytes */
 	size_t  cursor;		/* cursor position in bytes */
 	size_t  cursor_cells;	/* cursor position in cells */
+
+	int	mbs_flags;	/* UL_MBS_* for the width functions */
 };
 
 enum {
