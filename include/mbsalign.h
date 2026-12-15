@@ -36,6 +36,26 @@ enum {
 #endif
 };
 
+/*
+ * Flags for the mbs_*width() and mbs_safe_encode*() functions. They carry
+ * information the caller already knows, so that it does not have to be
+ * recalculated for every string.
+ */
+enum {
+  /*
+   * Every byte below 0x80 is a complete character in the current locale, so
+   * runs of plain ASCII may be scanned without multibyte decoding. Use
+   * ul_locale_is_ascii_safe() to evaluate it, and cache the result.
+   */
+  UL_MBS_ASCII_SAFE = (1 << 0)
+};
+
+/*
+ * Evaluates the flags for the current locale. Callers in a hot path should
+ * call this once and keep the result, rather than per string.
+ */
+extern int ul_mbs_locale_flags(void);
+
 extern size_t mbs_truncate(char *str, size_t *width);
 
 extern size_t mbsalign (const char *src, char *dest,
@@ -46,18 +66,18 @@ extern size_t mbsalign_with_padding (const char *src, char *dest, size_t dest_si
 	               size_t *width, mbs_align_t align, int flags,
 		       int padchar);
 
-extern size_t mbs_safe_nwidth(const char *buf, size_t bufsz, size_t *sz);
-extern size_t mbs_safe_width(const char *s);
+extern size_t mbs_safe_nwidth(const char *buf, size_t bufsz, size_t *sz, int flags);
+extern size_t mbs_safe_width(const char *s, int flags);
 
-extern size_t mbs_nwidth(const char *buf, size_t bufsz);
-extern size_t mbs_width(const char *s);
+extern size_t mbs_nwidth(const char *buf, size_t bufsz, int flags);
+extern size_t mbs_width(const char *s, int flags);
 
-extern char *mbs_safe_encode(const char *s, size_t *width);
-extern char *mbs_safe_encode_to_buffer(const char *s, size_t *width, char *buf, size_t bufsiz, const char *safechars);
+extern char *mbs_safe_encode(const char *s, size_t *width, int flags);
+extern char *mbs_safe_encode_to_buffer(const char *s, size_t *width, char *buf, size_t bufsiz, const char *safechars, int flags);
 extern size_t mbs_safe_encode_size(size_t bytes);
 extern size_t mbs_safe_decode_size(const char *s);
 
-extern char *mbs_invalid_encode(const char *s, size_t *width);
-extern char *mbs_invalid_encode_to_buffer(const char *s, size_t *width, char *buf, size_t bufsiz);
+extern char *mbs_invalid_encode(const char *s, size_t *width, int flags);
+extern char *mbs_invalid_encode_to_buffer(const char *s, size_t *width, char *buf, size_t bufsiz, int flags);
 
 #endif /* UTIL_LINUX_MBSALIGN_H */

@@ -826,6 +826,7 @@ static int read_input(struct column_control *ctl, FILE *fp)
 	size_t bufsz = 0;
 	size_t maxents = 0;
 	int rc = 0;
+	int mbs_flags = ul_mbs_locale_flags();
 
 	/* Read input */
 	do {
@@ -863,7 +864,7 @@ static int read_input(struct column_control *ctl, FILE *fp)
 			 * Convert broken sequences to \x<hex> and continue.
 			 */
 			size_t tmpsz = 0;
-			char *tmp = mbs_invalid_encode(buf, &tmpsz);
+			char *tmp = mbs_invalid_encode(buf, &tmpsz, mbs_flags);
 
 			if (!tmp)
 				err(EXIT_FAILURE, _("read failed"));

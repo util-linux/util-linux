@@ -637,13 +637,13 @@ size_t scols_wrapnl_chunksize(const struct libscols_column *cl __attribute__((un
 		p = strchr(data, '\n');
 		if (p) {
 			sz = cl->table && scols_table_is_noencoding(cl->table) ?
-					mbs_nwidth(data, p - data) :
-					mbs_safe_nwidth(data, p - data, NULL);
+					mbs_nwidth(data, p - data, ul_mbs_locale_flags()) :
+					mbs_safe_nwidth(data, p - data, NULL, ul_mbs_locale_flags());
 			p++;
 		} else {
 			sz = cl->table && scols_table_is_noencoding(cl->table) ?
-					mbs_width(data) :
-					mbs_safe_width(data);
+					mbs_width(data, ul_mbs_locale_flags()) :
+					mbs_safe_width(data, ul_mbs_locale_flags());
 		}
 		sum = max(sum, sz);
 		data = p;

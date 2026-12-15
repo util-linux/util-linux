@@ -25,7 +25,7 @@ struct mbs_editor *mbs_new_edit(char *buf, size_t bufsz, size_t ncells)
 		edit->buf = buf;
 		edit->max_bytes = bufsz;
 		edit->max_cells = ncells;
-		edit->cur_cells = mbs_safe_width(buf);
+		edit->cur_cells = mbs_safe_width(buf, ul_mbs_locale_flags());
 		edit->cur_bytes = strlen(buf);
 	}
 	return edit;
@@ -193,7 +193,7 @@ static int mbs_edit_remove(struct mbs_editor *edit)
 		return 1;
 
 	edit->cur_bytes -= n;
-	edit->cur_cells = mbs_safe_width(edit->buf);
+	edit->cur_cells = mbs_safe_width(edit->buf, ul_mbs_locale_flags());
 	return 0;
 }
 
@@ -227,6 +227,6 @@ int mbs_edit_insert(struct mbs_editor *edit, wint_t c)
 	edit->cursor += n;
 	edit->cursor_cells += ncells;
 	edit->cur_bytes += n;
-	edit->cur_cells = mbs_safe_width(edit->buf);
+	edit->cur_cells = mbs_safe_width(edit->buf, ul_mbs_locale_flags());
 	return 0;
 }

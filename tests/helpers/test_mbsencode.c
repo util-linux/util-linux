@@ -15,7 +15,7 @@
 int main(int argc, char **argv)
 {
 	int i = 1;
-	char *(*encode_fn)(const char *, size_t *) = mbs_safe_encode;
+	char *(*encode_fn)(const char *, size_t *, int) = mbs_safe_encode;
 
 	setlocale(LC_ALL, "");
 
@@ -34,7 +34,7 @@ int main(int argc, char **argv)
 	for (; i < argc; i++) {
 		size_t width;
 		char *res;
-		res = encode_fn(argv[i], &width);
+		res = encode_fn(argv[i], &width, ul_mbs_locale_flags());
 		printf("%zu %s\n", width, res);
 		free(res);
 	}

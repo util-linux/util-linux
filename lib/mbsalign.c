@@ -19,9 +19,23 @@
 #include <ctype.h>
 
 #include "c.h"
+#include "cctype.h"
 #include "mbsalign.h"
+#include "nls.h"
 #include "strutils.h"
 #include "widechar.h"
+
+/*
+ * Bytes that all the functions below copy verbatim and count as one cell.
+ * Backslash is excluded, it may start a "\x" sequence that is re-encoded.
+ *
+ * Scanning for runs of these is only correct when UL_MBS_ASCII_SAFE is set,
+ * otherwise a byte below 0x80 may be a trail byte of a multibyte character.
+ */
+static inline int is_plain_ascii(unsigned char c)
+{
+	return c_isascii(c) && isprint(c) && c != '\\';
+}
 
 /* Return the byte after a complete ANSI escape sequence, or NULL. */
 static const char *skip_ansi_escape(const char *p, const char *end)
@@ -54,12 +68,22 @@ static const char *skip_ansi_escape(const char *p, const char *end)
 }
 
 /*
+ * Evaluates the UL_MBS_* flags for the current locale. Not inlined on
+ * purpose: it is the only thing in mbsalign.h that would need nls.h, and
+ * nls.h has to be included after UL_TEXTDOMAIN_EXPLICIT in the libraries.
+ */
+int ul_mbs_locale_flags(void)
+{
+	return ul_locale_is_ascii_safe() ? UL_MBS_ASCII_SAFE : 0;
+}
+
+/*
  * Counts number of cells in multibyte string. All control and
  * non-printable chars are ignored.
  *
  * Returns: number of cells.
  */
-size_t mbs_nwidth(const char *buf, size_t bufsz)
+size_t mbs_nwidth(const char *buf, size_t bufsz, int flags)
 {
 	const char *p = buf, *last = buf;
 	size_t width = 0;
@@ -80,6 +104,16 @@ size_t mbs_nwidth(const char *buf, size_t bufsz)
 		}
 		if (iscntrl((unsigned char) *p)) {
 			p++;
+			continue;
+		}
+		/* count a run of plain ASCII without decoding it */
+		if ((flags & UL_MBS_ASCII_SAFE) && is_plain_ascii(*p)) {
+			size_t len = 1;
+
+			while (p + len <= last && is_plain_ascii(p[len]))
+				len++;
+			width += len;
+			p += len;
 			continue;
 		}
 #ifdef HAVE_WIDECHAR
@@ -107,11 +141,11 @@ size_t mbs_nwidth(const char *buf, size_t bufsz)
 	return width;
 }
 
-size_t mbs_width(const char *s)
+size_t mbs_width(const char *s, int flags)
 {
 	if (!s || !*s)
 		return 0;
-	return mbs_nwidth(s, strlen(s));
+	return mbs_nwidth(s, strlen(s), flags);
 }
 
 /*
@@ -121,7 +155,7 @@ size_t mbs_width(const char *s)
  *
  * Returns: number of cells, @sz returns number of bytes.
  */
-size_t mbs_safe_nwidth(const char *buf, size_t bufsz, size_t *sz)
+size_t mbs_safe_nwidth(const char *buf, size_t bufsz, size_t *sz, int flags)
 {
 	const char *p = buf, *last = buf;
 	size_t width = 0, bytes = 0;
@@ -134,6 +168,17 @@ size_t mbs_safe_nwidth(const char *buf, size_t bufsz, size_t *sz)
 		last = p + (bufsz - 1);
 
 	while (p && *p && p <= last) {
+		/* count a run of plain ASCII without decoding it */
+		if ((flags & UL_MBS_ASCII_SAFE) && is_plain_ascii(*p)) {
+			size_t len = 1;
+
+			while (p + len <= last && is_plain_ascii(p[len]))
+				len++;
+			width += len, bytes += len;
+			p += len;
+			continue;
+		}
+
 		if ((p < last && *p == '\\' && *(p + 1) == 'x')
 		    || iscntrl((unsigned char) *p)) {
 			width += 4, bytes += 4;		/* *p encoded to \x?? */
@@ -180,11 +225,11 @@ size_t mbs_safe_nwidth(const char *buf, size_t bufsz, size_t *sz)
 	return width;
 }
 
-size_t mbs_safe_width(const char *s)
+size_t mbs_safe_width(const char *s, int flags)
 {
 	if (!s || !*s)
 		return 0;
-	return mbs_safe_nwidth(s, strlen(s), NULL);
+	return mbs_safe_nwidth(s, strlen(s), NULL, flags);
 }
 
 /*
@@ -195,7 +240,7 @@ size_t mbs_safe_width(const char *s)
  * The @buf has to be big enough to store mbs_safe_encode_size(strlen(s)))
  * bytes.
  */
-char *mbs_safe_encode_to_buffer(const char *s, size_t *width, char *buf, size_t bufsiz, const char *safechars)
+char *mbs_safe_encode_to_buffer(const char *s, size_t *width, char *buf, size_t bufsiz, const char *safechars, int flags)
 {
 	const char *p = s;
 	char *r;
@@ -214,6 +259,32 @@ char *mbs_safe_encode_to_buffer(const char *s, size_t *width, char *buf, size_t 
 	*width = 0;
 
 	while (p && *p) {
+		/*
+		 * Copy a run of plain ASCII by one memcpy(). Note that
+		 * @safechars are copied verbatim too, but they do not count
+		 * as cells, so they have to stay out of the run.
+		 */
+		if ((flags & UL_MBS_ASCII_SAFE) && is_plain_ascii(*p)
+		    && !(safechars && strchr(safechars, *p))) {
+			size_t len = 1;
+
+			while (is_plain_ascii(p[len])
+			       && !(safechars && strchr(safechars, p[len])))
+				len++;
+
+			if (rsz < (int) len + 1)
+				len = rsz > 1 ? (size_t) rsz - 1 : 0;
+			if (!len)
+				break;
+
+			memcpy(r, p, len);
+			r += len;
+			rsz -= len;
+			*width += len;
+			p += len;
+			continue;
+		}
+
 		if (safechars && strchr(safechars, *p)) {
 			if (rsz < 2)
 				break;
@@ -313,7 +384,7 @@ char *mbs_safe_encode_to_buffer(const char *s, size_t *width, char *buf, size_t 
  * The @buf has to be big enough to store mbs_safe_encode_size(strlen(s)))
  * bytes.
  */
-char *mbs_invalid_encode_to_buffer(const char *s, size_t *width, char *buf, size_t bufsiz)
+char *mbs_invalid_encode_to_buffer(const char *s, size_t *width, char *buf, size_t bufsiz, int flags)
 {
 	const char *p = s;
 	char *r;
@@ -332,6 +403,24 @@ char *mbs_invalid_encode_to_buffer(const char *s, size_t *width, char *buf, size
 	*width = 0;
 
 	while (p && *p) {
+		/* copy a run of plain ASCII without decoding it */
+		if ((flags & UL_MBS_ASCII_SAFE) && is_plain_ascii(*p)) {
+			size_t rlen = 1;
+
+			while (is_plain_ascii(p[rlen]))
+				rlen++;
+
+			if (rsz < (int) rlen + 1)
+				rlen = rsz > 1 ? (size_t) rsz - 1 : 0;
+			if (!rlen)
+				break;
+
+			r = mempcpy(r, p, rlen);
+			rsz -= rlen;
+			*width += rlen;
+			p += rlen;
+			continue;
+		}
 #ifdef HAVE_WIDECHAR
 		wchar_t wc;
 		size_t len = mbrtowc(&wc, p, sz - (p - s), &st);
@@ -414,7 +503,7 @@ size_t mbs_safe_decode_size(const char *p)
  * Returns allocated string where all control and non-printable chars are
  * replaced with \x?? hex sequence.
  */
-char *mbs_safe_encode(const char *s, size_t *width)
+char *mbs_safe_encode(const char *s, size_t *width, int flags)
 {
 	size_t sz = s ? strlen(s) : 0;
 	size_t bufsz;
@@ -425,7 +514,7 @@ char *mbs_safe_encode(const char *s, size_t *width)
 	bufsz = mbs_safe_encode_size(sz);
 	buf = malloc(bufsz);
 	if (buf)
-		ret = mbs_safe_encode_to_buffer(s, width, buf, bufsz, NULL);
+		ret = mbs_safe_encode_to_buffer(s, width, buf, bufsz, NULL, flags);
 	if (!ret)
 		free(buf);
 	return ret;
@@ -435,7 +524,7 @@ char *mbs_safe_encode(const char *s, size_t *width)
  * Returns allocated string where all broken widechars chars are
  * replaced with \x?? hex sequence.
  */
-char *mbs_invalid_encode(const char *s, size_t *width)
+char *mbs_invalid_encode(const char *s, size_t *width, int flags)
 {
 	size_t sz = s ? strlen(s) : 0;
 	size_t bufsz;
@@ -446,7 +535,7 @@ char *mbs_invalid_encode(const char *s, size_t *width)
 	bufsz = mbs_safe_encode_size(sz);
 	buf = malloc(bufsz);
 	if (buf)
-		ret = mbs_invalid_encode_to_buffer(s, width, buf, bufsz);
+		ret = mbs_invalid_encode_to_buffer(s, width, buf, bufsz, flags);
 	if (!ret)
 		free(buf);
 	return ret;
