@@ -31,5 +31,7 @@ touch namei1/namei2/a namei1/namei2/b
 $TS_CMD_NAMEI namei1/namei2/a   >> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
 $TS_CMD_NAMEI namei1/namei2/b   >> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
 
+$TS_CMD_NAMEI namei1/namei2/missing >> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
+
 ts_finalize
 

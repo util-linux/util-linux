@@ -6,3 +6,7 @@ f: namei1/namei2/b
  d namei1
  d namei2
  - b
+f: namei1/namei2/missing
+ d namei1
+ d namei2
+   missing - No such file or directory
