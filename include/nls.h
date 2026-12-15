@@ -5,6 +5,8 @@
 #ifndef UTIL_LINUX_NLS_H
 #define UTIL_LINUX_NLS_H
 
+#include <string.h>
+
 #ifndef LOCALEDIR
 #define LOCALEDIR "/usr/share/locale"
 #endif
@@ -153,5 +155,33 @@ enum {
 # define _NL_ABALTMON_11 ABMON_11
 # define _NL_ABALTMON_12 ABMON_12
 #endif /* !HAVE_LANGINFO_NL_ABALTMON */
+
+/* Returns 1 if the current locale uses UTF-8. */
+static inline int ul_locale_is_utf8(void)
+{
+	return strcmp(nl_langinfo(CODESET), "UTF-8") == 0;
+}
+
+/*
+ * Returns 1 if every byte below 0x80 is a complete character on its own and
+ * decoding it does not change how the following bytes decode, so that such
+ * bytes may be scanned and copied without calling mbrtowc().
+ *
+ * Only UTF-8 and plain ASCII qualify. It is deliberately not "MB_CUR_MAX == 1
+ * or UTF-8": EUC and Shift_JIS style encodings are excluded by that test, but
+ * single-byte ones are not, and some of them are stateful. glibc's CP1255 is
+ * single byte and keeps state for the Hebrew points, so skipping an ASCII
+ * byte there changes the result for the bytes that follow it.
+ */
+static inline int ul_locale_is_ascii_safe(void)
+{
+#ifdef HAVE_WIDECHAR
+	const char *cs = nl_langinfo(CODESET);
+
+	return strcmp(cs, "UTF-8") == 0 || strcmp(cs, "ANSI_X3.4-1968") == 0;
+#else
+	return 1;
+#endif
+}
 
 #endif /* UTIL_LINUX_NLS_H */

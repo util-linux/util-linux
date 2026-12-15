@@ -1000,8 +1000,7 @@ int scols_table_set_default_symbols(struct libscols_table *tb)
 		return -ENOMEM;
 
 #if defined(HAVE_WIDECHAR)
-	if (!scols_table_is_ascii(tb) &&
-	    !strcmp(nl_langinfo(CODESET), "UTF-8")) {
+	if (!scols_table_is_ascii(tb) && ul_locale_is_utf8()) {
 		/* tree chart */
 		scols_symbols_set_branch(sy, UTF_VR UTF_H);
 		scols_symbols_set_vertical(sy, UTF_V " ");
