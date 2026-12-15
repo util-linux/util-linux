@@ -2179,6 +2179,15 @@ static void parse_proc_syscall(struct lsfd_control *ctl __attribute__((__unused_
 		mark_select_fds_as_multiplexed(ptr, pid, proc);
 		break;
 #endif
+#ifdef SYS__newselect
+	/* The archs still carrying the original select(2) entry point
+	 * call the 5-argument one _newselect; that is where a process
+	 * blocked in select(3) sits there. mips and parisc have no
+	 * other one at all. */
+	case SYS__newselect:
+		mark_select_fds_as_multiplexed(ptr, pid, proc);
+		break;
+#endif
 #ifdef SYS_pselect6
 	case SYS_pselect6:
 		mark_select_fds_as_multiplexed(ptr, pid, proc);
