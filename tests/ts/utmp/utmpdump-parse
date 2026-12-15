@@ -1,0 +1,96 @@
+#!/usr/bin/env bash
+
+# This file is part of util-linux.
+#
+# This file is free software; you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation; either version 2 of the License, or
+# (at your option) any later version.
+#
+# This file is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+
+TS_TOPDIR="${0%/*}/../.."
+TS_DESC="undump parser"
+
+. "$TS_TOPDIR"/functions.sh
+ts_init "$*"
+
+# this test is arch independent, no need for utmp_functions.sh
+ts_check_test_command "$TS_CMD_UTMPDUMP"
+
+export LANG=C
+IN_TXT=${TS_OUTDIR}/${TS_TESTNAME}.in
+OUT_BIN=${TS_OUTDIR}/${TS_TESTNAME}.bin
+OUT_TXT=${TS_OUTDIR}/${TS_TESTNAME}.txt
+
+TIME="2026-01-01T00:00:00,000000+00:00"
+
+# "utmpdump -r" has to read back what any text dump says, not only the
+# field widths that print_utline() happens to use.
+function check_fields {
+	local desc="$1" input="$2" expected="$3"
+
+	printf '%s\n' "$input" > "$IN_TXT"
+	if ! "$TS_CMD_UTMPDUMP" -r "$IN_TXT" > "$OUT_BIN" 2>/dev/null; then
+		echo "$desc: undump failed"
+		return
+	fi
+	if ! "$TS_CMD_UTMPDUMP" "$OUT_BIN" > "$OUT_TXT" 2>/dev/null; then
+		echo "$desc: dump failed"
+		return
+	fi
+	if ! grep -q -- "$expected" "$OUT_TXT"; then
+		echo "$desc: wrong fields:"
+		cat "$OUT_TXT"
+	fi
+}
+
+# A line must not produce a record at all.
+function check_rejected {
+	local desc="$1" input="$2"
+
+	printf '%s\n' "$input" > "$IN_TXT"
+	"$TS_CMD_UTMPDUMP" -r "$IN_TXT" > "$OUT_BIN" 2>/dev/null
+	if [ -s "$OUT_BIN" ]; then
+		echo "$desc: produced a record"
+	fi
+}
+
+echo "no output expected" > "$TS_OUTPUT"
+
+{
+	# unpadded PID: header shorter than the one print_utline() writes
+	check_fields "short pid" \
+		"[7] [1] [ts/1] [torvalds] [ts/2] [localhost] [127.0.0.1] [$TIME]" \
+		'^\[7\] \[00001\] \[ts/1\] \[torvalds\] \[ts/2'
+
+	# PID above 99999: header longer than it, which happens on any host
+	# with a large pid_max
+	check_fields "long pid" \
+		"[7] [1234567] [ts/1] [torvalds] [ts/2] [localhost] [127.0.0.1] [$TIME]" \
+		'^\[7\] \[1234567\] \[ts/1\] \[torvalds\] \[ts/2'
+
+	# ut_id shorter than 4 characters
+	check_fields "short id" \
+		"[7] [1] [ts] [torvalds] [ts/2] [localhost] [127.0.0.1] [$TIME]" \
+		'^\[7\] \[00001\] \[ts  \] \[torvalds\] \[ts/2'
+
+	# a line that ends inside the header
+	check_rejected "truncated line" '[1] [1] [abcd]'
+
+	# ... and one without the closing bracket
+	check_rejected "unterminated header" '[1] [1] [abcd'
+
+	# non-numeric and out-of-range numbers
+	check_rejected "bad type" \
+		"[x] [1] [ts/1] [torvalds] [ts/2] [localhost] [127.0.0.1] [$TIME]"
+	check_rejected "huge pid" \
+		"[7] [99999999999] [ts/1] [torvalds] [ts/2] [localhost] [127.0.0.1] [$TIME]"
+} >> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
+
+rm -f "$IN_TXT" "$OUT_BIN" "$OUT_TXT"
+
+ts_finalize

@@ -41,6 +41,7 @@
 
 #include "c.h"
 #include "nls.h"
+#include "strutils.h"
 #include "xalloc.h"
 #include "closestream.h"
 #include "timeutils.h"
@@ -242,58 +243,85 @@ static FILE *dump(FILE *in, const char *filename, int follow, FILE *out)
 }
 
 
-/* This function won't work properly if there's a ']' or a ' ' in the real
- * token.  Thankfully, this should never happen.  */
-static int gettok(char *line, char *dest, int size, int eatspace)
+/* Reads one "[token]" from *line, copies up to @size bytes of its content to
+ * @dest and moves *line behind the closing bracket.  @dest is always filled
+ * to @size bytes, padded with '\0' like strncpy() does; it is not terminated
+ * if the token is @size bytes or longer, so string buffers have to reserve
+ * the last byte by passing sizeof(buf) - 1.
+ *
+ * The input buffer is left untouched, so the caller can still print the whole
+ * line on error.
+ *
+ * This function won't work properly if there's a ']' or a ' ' in the real
+ * token.  Thankfully, this should never happen.
+ *
+ * Returns 0 on success, <0 if there is no complete token left.
+ */
+static int gettok(char **line, char *dest, size_t size, int eatspace)
 {
-	int bpos, epos, eaten;
+	char *beg, *end;
+	size_t len;
 
-	bpos = strchr(line, '[') - line;
-	if (bpos < 0)
-		errx(EXIT_FAILURE, _("Extraneous newline in file. Exiting."));
+	beg = strchr(*line, '[');
+	if (!beg)
+		return -EINVAL;
+	beg++;
 
-	line += 1 + bpos;
-	epos = strchr(line, ']') - line;
-	if (epos < 0)
-		errx(EXIT_FAILURE, _("Extraneous newline in file. Exiting."));
+	end = strchr(beg, ']');
+	if (!end)
+		return -EINVAL;
 
-	line[epos] = '\0';
-	eaten = bpos + epos + 1;
+	*line = end + 1;
 
 	if (eatspace) {
-		char *t;
-		if ((t = strchr(line, ' ')))
-			*t = 0;
+		char *p = memchr(beg, ' ', end - beg);
+		if (p)
+			end = p;
 	}
-	strncpy(dest, line, size);
 
-	return eaten + 1;
+	len = min((size_t) (end - beg), size);
+
+	memset(dest, '\0', size);
+	memcpy(dest, beg, len);
+
+	return 0;
 }
 
 static void undump(FILE *in, FILE *out)
 {
 	struct utmpx ut;
-	char s_addr[INET6_ADDRSTRLEN + 1], s_time[29] = {}, *linestart, *line;
+	char *linestart, *line;
 
 	linestart = xmalloc(1024 * sizeof(*linestart));
-	s_time[28] = 0;
 
 	while (fgets(linestart, 1023, in)) {
+		char s_type[32] = {}, s_pid[32] = {};
+		char s_addr[INET6_ADDRSTRLEN + 1] = {}, s_time[29] = {};
+		int32_t type, pid;
+
 		line = linestart;
 		memset(&ut, '\0', sizeof(ut));
 
-		if (sscanf(line, "[%hd] [%d] [%4c] ",
-				&ut.ut_type, &ut.ut_pid, ut.ut_id) != 3) {
-			warnx(_("parse error: %s"), line);
+		/* Every field is "[content]", so walk the line token by token
+		 * rather than assuming the width of anything. */
+		if (gettok(&line, s_type,     sizeof(s_type) - 1,  1) ||
+		    gettok(&line, s_pid,      sizeof(s_pid) - 1,   1) ||
+		    gettok(&line, ut.ut_id,   sizeof(ut.ut_id),    0) ||
+		    gettok(&line, ut.ut_user, sizeof(ut.ut_user),  1) ||
+		    gettok(&line, ut.ut_line, sizeof(ut.ut_line),  1) ||
+		    gettok(&line, ut.ut_host, sizeof(ut.ut_host),  1) ||
+		    gettok(&line, s_addr,     sizeof(s_addr) - 1,  1) ||
+		    gettok(&line, s_time,     sizeof(s_time) - 1,  0) ||
+		    ul_strtos32(s_type, &type, 10) != 0 ||
+		    ul_strtos32(s_pid, &pid, 10) != 0 ||
+		    type < SHRT_MIN || type > SHRT_MAX) {
+			warnx(_("parse error: %s"), linestart);
 			continue;
 		}
 
-		line += 19;
-		line += gettok(line, ut.ut_user, sizeof(ut.ut_user), 1);
-		line += gettok(line, ut.ut_line, sizeof(ut.ut_line), 1);
-		line += gettok(line, ut.ut_host, sizeof(ut.ut_host), 1);
-		line += gettok(line, s_addr, sizeof(s_addr) - 1, 1);
-		gettok(line, s_time, sizeof(s_time) - 1, 0);
+		ut.ut_type = (short) type;
+		ut.ut_pid = pid;
+
 		if (strchr(s_addr, '.'))
 			inet_pton(AF_INET, s_addr, &(ut.ut_addr_v6));
 		else
