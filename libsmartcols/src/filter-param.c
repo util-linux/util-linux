@@ -5,6 +5,7 @@
 #include <regex.h>
 
 #include "cctype.h"
+#include "c_strtod.h"
 #include "rpmatch.h"
 #include "smartcolsP.h"
 
@@ -664,6 +665,28 @@ int filter_compare_params(struct libscols_filter *fltr __attribute__((__unused__
 	return rc;
 }
 
+/*
+ * Like ul_strtold(), but locale-independent. The filter grammar uses '.' as
+ * the decimal separator (see filter-scanner.l), so the table data has to be
+ * converted the same way to make the comparison consistent.
+ */
+static int filter_strtold(const char *str, long double *num)
+{
+	char *end = NULL;
+
+	errno = 0;
+	if (str == NULL || *str == '\0')
+		return -(errno = EINVAL);
+
+	*num = c_strtold(str, &end);
+
+	if (errno != 0)
+		return -errno;
+	if (str == end || (end && *end))
+		return -(errno = EINVAL);
+	return 0;
+}
+
 static int string_cast(int type, struct filter_param *n)
 {
 	char *str = n->val.str;
@@ -688,7 +711,7 @@ static int string_cast(int type, struct filter_param *n)
 	{
 		long double num = 0;
 		if (str)
-			rc = ul_strtold(str, &num);
+			rc = filter_strtold(str, &num);
 		if (!rc)
 			n->val.fnum = num;
 		break;

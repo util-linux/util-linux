@@ -109,6 +109,51 @@ for name in "${!FILTERS[@]}"; do
 done
 FILTERS=()
 
+### Float in a locale with a decimal comma
+#
+# The filter grammar defines '.' as the decimal separator, so the result must
+# not depend on LC_NUMERIC. The expected outputs are the same as for the
+# "float-*" subtests above.
+#
+prefix="float-locale"
+declare -A FILTERS
+
+FILTERS["eq"]='NUM == 100.5'
+FILTERS["gt"]='NUM > 100.5'
+FILTERS["lt"]='NUM < 100.5'
+
+comma_locale=""
+locales=$(locale -a 2>/dev/null)
+for loc in de_DE.UTF-8 de_DE.utf8 fr_FR.UTF-8 fr_FR.utf8 \
+	   es_ES.UTF-8 es_ES.utf8 cs_CZ.UTF-8 cs_CZ.utf8 \
+	   pl_PL.UTF-8 pl_PL.utf8; do
+	grep -qx -- "$loc" <<< "$locales" || continue
+	if [ "$(export LC_ALL="$loc"; printf '%.1f' 1)" = "1,0" ]; then
+		comma_locale="$loc"
+		break
+	fi
+done
+
+for name in "${!FILTERS[@]}"; do
+	ts_init_subtest "$prefix-$name"
+	if [ -z "$comma_locale" ]; then
+		ts_skip "no decimal-comma locale installed"
+	else
+		echo "expr: ${FILTERS[$name]}" >> "$TS_OUTPUT"
+		echo >> "$TS_OUTPUT"
+		( export LC_ALL="$comma_locale"
+		  ts_run $TESTPROG --nlines 10 --width 80 \
+			--filter "${FILTERS[$name]}" \
+			--column $TS_SELF/files/col-name \
+			--column $TS_SELF/files/col-float \
+			$TS_SELF/files/data-string \
+			$TS_SELF/files/data-float
+		) >> "$TS_OUTPUT" 2> /dev/null
+	fi
+	ts_finalize_subtest
+done
+FILTERS=()
+
 ### Boolean
 #
 prefix="bool"
