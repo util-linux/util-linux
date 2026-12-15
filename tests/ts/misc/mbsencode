@@ -24,9 +24,9 @@ ts_init "$*"
 
 ts_check_test_command $TS_HELPER_MBSENCODE
 
-# These test may fail on some machines (locales, other libc...)
-TS_KNOWN_FAIL="yes"
-
+# The STRINGS below depend on the libc wcwidth()/iswprint() tables, so the
+# sub-tests that use them are marked as known failures one by one. The
+# TRUNCATED ones do not, and are expected to pass.
 STRINGS=(
 # ASCII
 	$'foo\tbar baz'
@@ -50,11 +50,21 @@ STRINGS=(
 # character in the conversion state; the encoders have to drop that state
 # instead of completing the sequence from a byte they already skipped.
 TRUNCATED=(
-	$'abc\xf0\x9f\x98'	# 3 of the 4 bytes of U+1F61F
+	$'abc\xf0\x9f\x98'	# 3 of the 4 bytes of U+1F600
 	$'abc\xc3'		# 1 of the 2 bytes of U+00E9
+	$'abc\xc3\xa9'		# the same character, complete
 	$'\xe4\xba'		# 2 of the 3 bytes of U+4EAC
-	$'ab\xf0\x9f\x98\x80cd'	# the same character, complete
 )
+
+# Whether the bytes of an incomplete sequence are hex encoded or copied
+# verbatim is decided by isprint(), and the two differ: glibc does not treat a
+# byte above 0x7f as printable in a UTF-8 locale, BSD libc does. The expected
+# output below is the glibc one, so keep the sub-tests tolerant elsewhere.
+if [ "$(uname -s)" = "Linux" ]; then
+	TRUNCATED_KNOWN_FAIL=""
+else
+	TRUNCATED_KNOWN_FAIL="yes"
+fi
 
 if grep -q '^#define HAVE_WIDECHAR' ${top_builddir}/config.h ;then
 	HAVE_WIDECHAR=true
@@ -63,21 +73,25 @@ else
 fi
 
 ts_init_subtest "safe-ascii"
+TS_SUBTEST_KNOWN_FAIL="yes"
 $TS_HELPER_MBSENCODE --safe "${STRINGS[@]}" >> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
 ts_finalize_subtest
 
 ts_init_subtest "invalid-ascii"
+TS_SUBTEST_KNOWN_FAIL="yes"
 ts_skip_config HAVE_WIDECHAR 'No widechar support'
 $TS_HELPER_MBSENCODE --invalid "${STRINGS[@]}" >> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
 ts_finalize_subtest
 
 ts_init_subtest "safe-utf8"
+TS_SUBTEST_KNOWN_FAIL="yes"
 ts_skip_config HAVE_WIDECHAR 'No widechar support'
 LC_ALL=C.UTF-8 \
 $TS_HELPER_MBSENCODE --safe "${STRINGS[@]}" >> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
 ts_finalize_subtest
 
 ts_init_subtest "invalid-utf8"
+TS_SUBTEST_KNOWN_FAIL="yes"
 ts_skip_config HAVE_WIDECHAR 'No widechar support'
 LC_ALL=C.UTF-8 \
 $TS_HELPER_MBSENCODE --invalid "${STRINGS[@]}" >> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
@@ -89,45 +103,53 @@ ts_finalize_subtest
 # fast path and the per-character path agree.
 #
 ts_init_subtest "safe-ascii-noflags"
+TS_SUBTEST_KNOWN_FAIL="yes"
 $TS_HELPER_MBSENCODE --safe --no-flags "${STRINGS[@]}" >> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
 ts_finalize_subtest
 
 ts_init_subtest "invalid-ascii-noflags"
+TS_SUBTEST_KNOWN_FAIL="yes"
 ts_skip_config HAVE_WIDECHAR 'No widechar support'
 $TS_HELPER_MBSENCODE --invalid --no-flags "${STRINGS[@]}" >> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
 ts_finalize_subtest
 
 ts_init_subtest "safe-utf8-noflags"
+TS_SUBTEST_KNOWN_FAIL="yes"
 ts_skip_config HAVE_WIDECHAR 'No widechar support'
 LC_ALL=C.UTF-8 \
 $TS_HELPER_MBSENCODE --safe --no-flags "${STRINGS[@]}" >> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
 ts_finalize_subtest
 
 ts_init_subtest "invalid-utf8-noflags"
+TS_SUBTEST_KNOWN_FAIL="yes"
 ts_skip_config HAVE_WIDECHAR 'No widechar support'
 LC_ALL=C.UTF-8 \
 $TS_HELPER_MBSENCODE --invalid --no-flags "${STRINGS[@]}" >> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
 ts_finalize_subtest
 
 ts_init_subtest "safe-truncated"
+TS_SUBTEST_KNOWN_FAIL="$TRUNCATED_KNOWN_FAIL"
 ts_skip_config HAVE_WIDECHAR 'No widechar support'
 LC_ALL=C.UTF-8 \
 $TS_HELPER_MBSENCODE --safe "${TRUNCATED[@]}" >> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
 ts_finalize_subtest
 
 ts_init_subtest "safe-truncated-noflags"
+TS_SUBTEST_KNOWN_FAIL="$TRUNCATED_KNOWN_FAIL"
 ts_skip_config HAVE_WIDECHAR 'No widechar support'
 LC_ALL=C.UTF-8 \
 $TS_HELPER_MBSENCODE --safe --no-flags "${TRUNCATED[@]}" >> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
 ts_finalize_subtest
 
 ts_init_subtest "invalid-truncated"
+TS_SUBTEST_KNOWN_FAIL="$TRUNCATED_KNOWN_FAIL"
 ts_skip_config HAVE_WIDECHAR 'No widechar support'
 LC_ALL=C.UTF-8 \
 $TS_HELPER_MBSENCODE --invalid "${TRUNCATED[@]}" >> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
 ts_finalize_subtest
 
 ts_init_subtest "invalid-truncated-noflags"
+TS_SUBTEST_KNOWN_FAIL="$TRUNCATED_KNOWN_FAIL"
 ts_skip_config HAVE_WIDECHAR 'No widechar support'
 LC_ALL=C.UTF-8 \
 $TS_HELPER_MBSENCODE --invalid --no-flags "${TRUNCATED[@]}" >> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
