@@ -76,6 +76,15 @@ failures (test runs but negative results are ignored).
 
 `TS_OPT_testdir_[testscript_]memcheck="yes|no"` — run with valgrind.
 
+## Known Failures
+
+A test script can mark itself as a known failure, so that it is still executed
+but a negative result is ignored. Set `TS_KNOWN_FAIL="yes"` before the first
+sub-test to mark the whole test, or `TS_SUBTEST_KNOWN_FAIL="yes"` after
+`ts_init_subtest` to mark only that one sub-test. The sub-test variable is
+reset by `ts_init_subtest` and `ts_finalize_subtest` and ignored outside of a
+sub-test, so the remaining sub-tests keep reporting real failures.
+
 ## External Services
 
 - Coveralls: https://coveralls.io/github/util-linux/util-linux

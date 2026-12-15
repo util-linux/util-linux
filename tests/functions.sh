@@ -213,13 +213,20 @@ function ts_runs_on_qemu {
 	return
 }
 
+# TS_KNOWN_FAIL marks the whole test. TS_SUBTEST_KNOWN_FAIL marks the current
+# sub-test only; sub-tests are optional, so it is ignored outside of one.
+function ts_is_known_fail {
+	[ "$TS_KNOWN_FAIL" = "yes" ] && return 0
+	[ -n "$TS_SUBNAME" ] && [ "$TS_SUBTEST_KNOWN_FAIL" = "yes" ]
+}
+
 function ts_failed {
 	local msg="FAILED"
 	local ret=1
 
 	TS_SUBFAILED="yes"
 
-	if [ "$TS_KNOWN_FAIL" = "yes" ]; then
+	if ts_is_known_fail; then
 		msg="KNOWN FAILED"
 		ret=0
 	fi
@@ -307,6 +314,7 @@ function ts_option_argument {
 
 function ts_init_core_env {
 	TS_SUBNAME=""
+	TS_SUBTEST_KNOWN_FAIL=""
 	TS_NS="$TS_COMPONENT/$TS_TESTNAME"
 	TS_OUTPUT="$TS_OUTDIR/$TS_TESTNAME"
 	TS_ERRLOG="$TS_OUTDIR/$TS_TESTNAME.err"
@@ -401,6 +409,7 @@ function ts_init_env {
 
 	TS_NSUBTESTS=0
 	TS_NSUBFAILED=0
+	TS_NSUBKNOWNFAILED=0
 
 	TS_SELF="$TS_SUBDIR"
 
@@ -490,6 +499,7 @@ function ts_init_subtest {
 	TS_SUBNAME="$1"
 	TS_SUBFAILED=""
 	TS_SUBSKIPPED=""
+	TS_SUBTEST_KNOWN_FAIL=""
 	ts_init_core_subtest_env
 	TS_NSUBTESTS=$(( $TS_NSUBTESTS + 1 ))
 
@@ -591,7 +601,7 @@ function ts_gen_diff_from {
 
 	if [ $? -ne 0 ] || [ -s "$difffile" ]; then
 		res=1
-		if [ "$TS_SHOWDIFF" == "yes" -a "$TS_KNOWN_FAIL" != "yes" ]; then
+		if [ "$TS_SHOWDIFF" == "yes" ] && ! ts_is_known_fail; then
 			echo
 			echo "diff-{{{"
 			cat "$difffile"
@@ -677,7 +687,14 @@ function ts_finalize_subtest {
 		fi
 	fi
 
-	[ $res -ne 0 ] && TS_NSUBFAILED=$(( $TS_NSUBFAILED + 1 ))
+	if [ $res -ne 0 ]; then
+		# a known-to-fail sub-test must not make the whole test fail
+		if [ -n "$TS_SUBNAME" ] && [ "$TS_SUBTEST_KNOWN_FAIL" = "yes" ]; then
+			TS_NSUBKNOWNFAILED=$(( $TS_NSUBKNOWNFAILED + 1 ))
+		else
+			TS_NSUBFAILED=$(( $TS_NSUBFAILED + 1 ))
+		fi
+	fi
 
 	# reset environment back to parental test
 	ts_init_core_env
@@ -716,6 +733,8 @@ function ts_finalize {
 	if [ $TS_NSUBTESTS -ne 0 ]; then
 		if ! ts_gen_diff || [ $TS_NSUBFAILED -ne 0 ]; then
 			ts_failed "$TS_NSUBFAILED from $TS_NSUBTESTS sub-tests"
+		elif [ $TS_NSUBKNOWNFAILED -ne 0 ]; then
+			ts_ok "$(( $TS_NSUBTESTS - $TS_NSUBKNOWNFAILED )) from $TS_NSUBTESTS sub-tests PASSED, $TS_NSUBKNOWNFAILED known failed"
 		else
 			ts_ok "all $TS_NSUBTESTS sub-tests PASSED"
 		fi
@@ -821,7 +840,7 @@ function ts_fstype_by_devname {
 }
 
 function ts_vfs_dump {
-	if [ "$TS_SHOWDIFF" == "yes" -a "$TS_KNOWN_FAIL" != "yes" ]; then
+	if [ "$TS_SHOWDIFF" == "yes" ] && ! ts_is_known_fail; then
 		echo
 		echo "{{{{ VFS dump:"
 		findmnt
@@ -830,7 +849,7 @@ function ts_vfs_dump {
 }
 
 function ts_blk_dump {
-	if [ "$TS_SHOWDIFF" == "yes" -a "$TS_KNOWN_FAIL" != "yes" ]; then
+	if [ "$TS_SHOWDIFF" == "yes" ] && ! ts_is_known_fail; then
 		echo
 		echo "{{{{ blkdevs dump:"
 		lsblk -o+FSTYPE

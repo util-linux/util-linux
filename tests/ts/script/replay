@@ -115,7 +115,7 @@ ts_finalize_subtest
 # Live replay 
 #
 ts_init_subtest "live"
-TS_KNOWN_FAIL="yes"
+TS_SUBTEST_KNOWN_FAIL="yes"
 NUMBER=123 $TS_CMD_SCRIPTLIVE \
 	--command 'sh' \
 	--log-in "$LOG_IN_FILE" \
@@ -172,6 +172,46 @@ $TS_CMD_SCRIPTREPLAY \
 	--log-timing "$EMPTY_TIMING" \
 	</dev/null >/dev/null 2>>"$TS_ERRLOG"
 echo "multistream-rc=$?" >>"$TS_OUTPUT"
+ts_finalize_subtest
+
+
+#
+# scriptlive reaches the same empty step from its mainloop, where the
+# step is emitted after the delay has elapsed.
+#
+ts_init_subtest "live-empty-timing-step"
+LIVE_TIMING="$TS_OUTDIR/${TS_TESTNAME}-live-timing"
+LIVE_IN_FILE="$TS_OUTDIR/${TS_TESTNAME}-live-logfile-in"
+printf 'hello\n' >"$LIVE_IN_FILE"
+printf '0.1 0\n0.1 6\n' >"$LIVE_TIMING"
+
+$TS_CMD_SCRIPTLIVE \
+	--command 'cat' \
+	--log-in "$LIVE_IN_FILE" \
+	--log-timing "$LIVE_TIMING" \
+	</dev/null >/dev/null 2>>"$TS_ERRLOG"
+echo "rc=$?" >>"$TS_OUTPUT"
+ts_finalize_subtest
+
+
+#
+# The skip (right arrow) key is accepted before the first step has been
+# read from the timing file; there is nothing to emit yet.
+#
+ts_init_subtest "skip-before-first-step"
+SKIP_TIMING="$TS_OUTDIR/${TS_TESTNAME}-skip-timing"
+SKIP_LOG="$TS_OUTDIR/${TS_TESTNAME}-skip-typescript"
+SKIP_KEYS="$TS_OUTDIR/${TS_TESTNAME}-skip-keys"
+
+printf 'Script started\nhello\n' >"$SKIP_LOG"
+printf '0.01 15\n0.01 6\n' >"$SKIP_TIMING"
+printf '\033[C' >"$SKIP_KEYS"		# right arrow
+
+# stdin is a regular file, so the key is always readable in the first
+# loop iteration -- before any step has been read.
+$TS_CMD_SCRIPTREPLAY "$SKIP_TIMING" "$SKIP_LOG" \
+	<"$SKIP_KEYS" >/dev/null 2>>"$TS_ERRLOG"
+echo "rc=$?" >>"$TS_OUTPUT"
 ts_finalize_subtest
 
 
