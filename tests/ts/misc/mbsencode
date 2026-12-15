@@ -83,16 +83,54 @@ LC_ALL=C.UTF-8 \
 $TS_HELPER_MBSENCODE --invalid "${STRINGS[@]}" >> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
 ts_finalize_subtest
 
+#
+# The same inputs with UL_MBS_ASCII_SAFE forced off. The expected output is
+# the same as above on purpose -- the point is to verify that the ASCII run
+# fast path and the per-character path agree.
+#
+ts_init_subtest "safe-ascii-noflags"
+$TS_HELPER_MBSENCODE --safe --no-flags "${STRINGS[@]}" >> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
+ts_finalize_subtest
+
+ts_init_subtest "invalid-ascii-noflags"
+ts_skip_config HAVE_WIDECHAR 'No widechar support'
+$TS_HELPER_MBSENCODE --invalid --no-flags "${STRINGS[@]}" >> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
+ts_finalize_subtest
+
+ts_init_subtest "safe-utf8-noflags"
+ts_skip_config HAVE_WIDECHAR 'No widechar support'
+LC_ALL=C.UTF-8 \
+$TS_HELPER_MBSENCODE --safe --no-flags "${STRINGS[@]}" >> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
+ts_finalize_subtest
+
+ts_init_subtest "invalid-utf8-noflags"
+ts_skip_config HAVE_WIDECHAR 'No widechar support'
+LC_ALL=C.UTF-8 \
+$TS_HELPER_MBSENCODE --invalid --no-flags "${STRINGS[@]}" >> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
+ts_finalize_subtest
+
 ts_init_subtest "safe-truncated"
 ts_skip_config HAVE_WIDECHAR 'No widechar support'
 LC_ALL=C.UTF-8 \
 $TS_HELPER_MBSENCODE --safe "${TRUNCATED[@]}" >> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
 ts_finalize_subtest
 
+ts_init_subtest "safe-truncated-noflags"
+ts_skip_config HAVE_WIDECHAR 'No widechar support'
+LC_ALL=C.UTF-8 \
+$TS_HELPER_MBSENCODE --safe --no-flags "${TRUNCATED[@]}" >> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
+ts_finalize_subtest
+
 ts_init_subtest "invalid-truncated"
 ts_skip_config HAVE_WIDECHAR 'No widechar support'
 LC_ALL=C.UTF-8 \
 $TS_HELPER_MBSENCODE --invalid "${TRUNCATED[@]}" >> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
+ts_finalize_subtest
+
+ts_init_subtest "invalid-truncated-noflags"
+ts_skip_config HAVE_WIDECHAR 'No widechar support'
+LC_ALL=C.UTF-8 \
+$TS_HELPER_MBSENCODE --invalid --no-flags "${TRUNCATED[@]}" >> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
 ts_finalize_subtest
 
 ts_finalize

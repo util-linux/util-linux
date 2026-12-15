@@ -14,27 +14,30 @@
 
 int main(int argc, char **argv)
 {
-	int i = 1;
+	int i, flags;
 	char *(*encode_fn)(const char *, size_t *, int) = mbs_safe_encode;
 
 	setlocale(LC_ALL, "");
+	flags = ul_mbs_locale_flags();
 
-	if (i < argc) {
-		if (!strcmp(argv[i], "--safe")) {
-			i++;
+	for (i = 1; i < argc; i++) {
+		if (!strcmp(argv[i], "--safe"))
 			encode_fn = mbs_safe_encode;
-		} else if (!strcmp(argv[i], "--invalid")) {
-			i++;
+		else if (!strcmp(argv[i], "--invalid"))
 			encode_fn = mbs_invalid_encode;
-		} else if (!strcmp(argv[i], "--")) {
+		else if (!strcmp(argv[i], "--no-flags"))
+			flags = 0;		/* force the per-character path */
+		else if (!strcmp(argv[i], "--")) {
 			i++;
-		}
+			break;
+		} else
+			break;
 	}
 
 	for (; i < argc; i++) {
 		size_t width;
 		char *res;
-		res = encode_fn(argv[i], &width, ul_mbs_locale_flags());
+		res = encode_fn(argv[i], &width, flags);
 		printf("%zu %s\n", width, res);
 		free(res);
 	}
