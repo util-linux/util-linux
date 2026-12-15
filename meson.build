@@ -4132,6 +4132,19 @@ if conf.get('HAVE_OPENAT').to_string() == '1' \
   endif
 
   exe = executable(
+    'test_ttyscan',
+    'term-utils/ttyscan.c',
+    systemd_sources, common_dl_sources,
+    c_args : ['-DTEST_PROGRAM_TTYSCAN'],
+    include_directories : includes,
+    link_with : lib_common,
+    dependencies : systemd_deps,
+    build_by_default: program_tests)
+  if not is_disabler(exe)
+    exes += exe
+  endif
+
+  exe = executable(
     'test_path',
     'lib/path.c',
     c_args : ['-DTEST_PROGRAM_PATH'],

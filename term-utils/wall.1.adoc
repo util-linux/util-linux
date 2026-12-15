@@ -46,7 +46,7 @@ wall - write a message to all users
 
 == SYNOPSIS
 
-*wall* [*-n*] [*-t* _timeout_] [*-g* _group_] [_message_ | _file_]
+*wall* [*-n*] [*-t* _timeout_] [*-g* _group_] [*--pty* _mode_] [_message_ | _file_]
 
 == DESCRIPTION
 
@@ -67,11 +67,27 @@ Abandon the write attempt to the terminals after _timeout_ seconds. This _timeou
 *-g*, *--group* _group_::
 Limit printing message to members of group defined as a _group_ argument. The argument can be group name or GID.
 
+*--pty*[**=**__mode__]::
+Control the search for terminals in _/proc_, for the sessions *utmp*(5) and *systemd-logind*(8) do not describe. The _mode_ is one of:
++
+--
+*never*;;
+Use *utmp*(5) and *systemd-logind*(8) data only.
+*auto*;;
+Complete the terminal names of the login sessions *systemd-logind*(8) knows about, but for which it has no terminal. This is the default, and it is a no-op where the terminal names are known. See *NOTES*.
+*always*;;
+Additionally write to all pseudo-terminals of the logged-in users, including the terminals of the terminal emulators, which usually register neither in *utmp*(5) nor in *systemd-logind*(8). Note that this also covers pseudo-terminals which are not interactive at all, such as those allocated by *script*(1) or by container tools, where the message ends up in the data stream the other side reads.
+--
++
+The bare *--pty* means *always*. The search requires *systemd-logind*(8); it is a no-op without it, and when *wall* is built without systemd support.
+
 include::man-common/help-version.adoc[]
 
 == NOTES
 
 Some sessions, such as *wdm*(1x), that have in the beginning of *utmp*(5) ut_type data a ':' character will not get the message from *wall*. This is done to avoid write errors.
+
+*sshd*(8) sets *PAM_TTY* to the string "ssh" rather than to a terminal name, because when the PAM session is opened it is not yet known whether a pseudo-terminal will be requested at all. *systemd-logind*(8) therefore registers SSH sessions without a terminal and acquires the name later -- from *utmp*(5). On systems where *utmp*(5) is disabled, that never happens and the terminals of the SSH users remain unknown. The default *--pty=auto* reads the terminal back from the processes of the session instead.
 
 == HISTORY
 
