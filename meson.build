@@ -1246,6 +1246,19 @@ includes = [dir_include,
 
 exes = []
 
+# Install mode for the setuid-root programs. Keep the list of programs in
+# sync with the autotools install-exec-hook rules; only su, mount and umount
+# are installed setuid, everything else is left to the distribution.
+#
+# "false" means no override, so the mode follows the install_umask option
+# as for any other program; do not spell out 'rwxr-xr-x' here, that would
+# force 0755 even when install_umask asks for something else.
+if get_option('makeinstall-setuid')
+  suid_install_mode = 'rwsr-xr-x'
+else
+  suid_install_mode = false
+endif
+
 opt = get_option('build-chfn-chsh') \
       .disable_auto_if(build_all_programs.disabled()) \
       .require(conf.get('HAVE_SHADOW_H').to_string() == '1',
@@ -1261,7 +1274,6 @@ exe = executable(
   link_with : [lib_common],
   dependencies : chfn_chsh_deps,
   install_dir : usrbin_exec_dir,
-  install_mode : 'rwsr-xr-x',
   install : opt,
   build_by_default : opt)
 
@@ -1274,7 +1286,6 @@ exe2 = executable(
   link_with : [lib_common],
   dependencies : chfn_chsh_deps,
   install_dir : usrbin_exec_dir,
-  install_mode : 'rwsr-xr-x',
   install : opt,
   build_by_default : opt)
 if opt and not is_disabler(exe)
@@ -1378,7 +1389,7 @@ exe = executable(
                   lib_pam_misc,
                   lib_util,
                   realtime_libs] + econf_deps,
-  install_mode : 'rwsr-xr-x',
+  install_mode : suid_install_mode,
   install : opt,
   build_by_default : opt)
 if opt and not is_disabler(exe)
@@ -1397,7 +1408,6 @@ exe = executable(
   link_with : [lib_common],
   dependencies : [lib_crypt],
   install_dir : usrbin_exec_dir,
-  install_mode : 'rwsr-xr-x',
   install : opt,
   build_by_default : opt)
 if opt and not is_disabler(exe)
@@ -2255,7 +2265,7 @@ exe = executable(
   include_directories : includes,
   link_with : [lib_common],
   dependencies : [mount_dep] + selinux_deps,
-  install_mode : 'rwsr-xr-x',
+  install_mode : suid_install_mode,
   install : opt,
   build_by_default : opt)
 exe2 = executable(
@@ -2264,7 +2274,7 @@ exe2 = executable(
   include_directories : includes,
   link_with : [lib_common],
   dependencies : [mount_dep],
-  install_mode : 'rwsr-xr-x',
+  install_mode : suid_install_mode,
   install : opt,
   build_by_default : opt)
 if opt and not is_disabler(exe)
