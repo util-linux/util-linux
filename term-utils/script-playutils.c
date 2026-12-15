@@ -335,11 +335,15 @@ void replay_toggle_pause(struct replay_setup *setup)
 /* Store a delay read from the timing file. Refuse values that no producer
  * emits, and clamp large ones -- rejecting the whole file would make an
  * otherwise readable typescript unviewable.
+ *
+ * A refused value is reported as -ERANGE rather than -EINVAL, so that
+ * replay_get_next_step() can tell it from a parse error. The step has been
+ * read in full, so it is an error also when it is the last one in the file.
  */
 static int set_delay(struct timeval *tv, int64_t sec, int64_t usec)
 {
 	if (sec < 0 || usec < 0 || usec > 999999)
-		return -EINVAL;
+		return -ERANGE;
 
 	if (sec > REPLAY_MAX_DELAY_SEC) {
 		DBG(TIMING, ul_debug(" clamp delay %"PRId64, sec));
@@ -376,16 +380,20 @@ static int read_multistream_step(struct replay_step *step, FILE *f, char type)
 
 		rc = fscanf(f, "%"SCNd64".%06"SCNd64" ",
 				&sec, &usec);
-		if (rc != 2)
+		if (rc != 2) {
+			rc = -EINVAL;
 			break;
+		}
 
 		rc = set_delay(&step->delay, sec, usec);
 		if (rc)
 			break;
 
 		rc = fscanf(f, "%128s", buf);		/* name */
-		if (rc != 1)
+		if (rc != 1) {
+			rc = -EINVAL;
 			break;
+		}
 		step->name = strrealloc(step->name, buf);
 		if (!step->name)
 			err_oom();
@@ -483,7 +491,14 @@ int replay_get_next_step(struct replay_setup *stp, char *streams, struct replay_
 		}
 
 		if (rc) {
-			if (rc < 0 && feof(stp->timing_fp))
+			/* The last line may be truncated, for example when
+			 * script(1) was killed; tolerate that as the end of
+			 * the file. A step that has been read in full and
+			 * refused (-ERANGE) is a real error, also when it is
+			 * the last one -- the parser reads the trailing
+			 * newline, so feof() is already set for it.
+			 */
+			if (rc == -EINVAL && feof(stp->timing_fp))
 				rc = 1;
 			break;		/* error or EOF */
 		}
