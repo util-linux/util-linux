@@ -45,13 +45,18 @@ For security reasons *blkid* silently ignores all devices where the probing resu
 
 The _size_ and _offset_ arguments may be followed by the multiplicative suffixes like KiB (=1024), MiB (=1024*1024), and so on for GiB, TiB, PiB, EiB, ZiB and YiB (the "iB" is optional, e.g., "K" has the same meaning as "KiB"), or the suffixes KB (=1000), MB (=1000*1000), and so on for GB, TB, PB, EB, ZB and YB.
 
+*-a*, *--ascii*::
+Encode non-printing characters using ^ and M- notation instead of the default \x?? hex sequences. Every byte outside the printable ASCII range is encoded this way, including bytes that are part of printable multibyte (e.g., UTF-8) characters. In previous versions of *blkid* this was the default behavior. Specifying *--no-encoding* with this option is not possible.
+
 *-c*, *--cache-file* _cachefile_::
 Read from _cachefile_ instead of reading from the default cache file (see the *CONFIGURATION FILE* section for more details). If you want to start with a clean cache (i.e., don't report devices previously scanned but not necessarily available at this time), specify _/dev/null_.
 
 *-d*, *--no-encoding*::
-Don't encode non-printing characters. The non-printing characters are encoded by ^ and M- notation by default. Note that the *--output udev* output format uses a different encoding which cannot be disabled.
+Don't encode non-printing characters. By default, non-printing characters and invalid multibyte sequences are encoded as \x?? hex sequences, while printable multibyte characters valid in the current locale are printed as-is; with *--ascii*, the ^ and M- notation is used instead. Note that the *--output udev* output format uses a different encoding which cannot be disabled.
 +
 This option also disables the backslash escaping of the *--output export* format. Such output must not be parsed by a shell; see the *PARSING THE OUTPUT* section below.
++
+NOTE: By default, the non-printing characters are control characters (e.g., newline or tab), characters that are not printable in the current locale, and bytes that do not form a valid multibyte character in the current locale. Each byte of such a character is encoded as a \x?? hex sequence. With *--ascii*, the locale is not taken into account: the control characters (bytes 0x00 to 0x1F and 0x7F) are encoded using ^ notation, and all bytes from 0x80 to 0xFF using M- notation (combined as M-^ for 0x80 to 0x9F and 0xFF).
 
 *-D*, *--no-part-details*::
 Don't print information (PART_ENTRY_* tags) from partition table in low-level probing mode.
@@ -120,7 +125,7 @@ This output format is *DEPRECATED*.
 *export*;;
 print key=value pairs for easy import into the environment; this output format is automatically enabled when I/O Limits (*--info* option) are requested.
 +
-The non-printing characters are encoded by ^ and M- notation, and the characters space, \, ", ', $, {backtick}, <, >, &, (, ), ;, | and ~ are escaped by a backslash. This makes it possible to read the output back by the shell *read* builtin. See the *PARSING THE OUTPUT* section below.
+The non-printing characters are encoded as \x?? hex sequences (or by ^ and M- notation with *--ascii*), and the characters space, \, ", ', $, {backtick}, <, >, &, (, ), ;, | and ~ are escaped by a backslash. A multibyte character that contains any of these characters as part of its byte sequence (possible in some legacy encodings such as Big5) is encoded entirely as \x?? hex sequences. This makes it possible to read the output back by the shell *read* builtin. See the *PARSING THE OUTPUT* section below.
 *json*;;
 Print the tags entries in JSON objects.
 
@@ -163,7 +168,7 @@ Tags such as LABEL are read from the device and their content is fully controlle
 
 The *--output json* format is the recommended machine readable output.
 
-The *--output export* format can be read by the shell *read* builtin used without the *-r* option. The shell then removes the backslashes added by *blkid* and restores the original values:
+The *--output export* format can be read by the shell *read* builtin used without the *-r* option. The shell then removes the backslashes added by *blkid* and restores the original values of the escaped characters. Encoded characters are not restored; the shell removes the leading backslash of a \x?? sequence as well:
 
 ....
 blkid -o export /dev/sda1 | while IFS='=' read name value; do
