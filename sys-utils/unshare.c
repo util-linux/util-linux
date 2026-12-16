@@ -430,14 +430,15 @@ static struct map_range read_subid_range(char *filename, uid_t uid, int identity
 	*/
 	while (getline(&line, &n, idmap) != -1) {
 		char *rest, *s;
+		uint32_t id;
 
 		rest = strchr(line, ':');
 		if (!rest)
 			continue;
 		*rest = '\0';
 
-		if (strcmp(line, pw->pw_name) &&
-		    strtoul(line, NULL, 10) != pw->pw_uid)
+		if (strcmp(line, pw->pw_name) != 0 &&
+		    (ul_strtou32(line, &id, 10) != 0 || id != pw->pw_uid))
 			continue;
 
 		s = rest + 1;
