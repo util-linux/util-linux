@@ -837,6 +837,7 @@ funcs = '''
         strndup
         strnlen
         strtod_l
+        strtold_l
         sysconf
         sysinfo
         swapon

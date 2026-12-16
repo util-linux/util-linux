@@ -697,6 +697,7 @@ AC_CHECK_FUNCS([ \
 	strndup \
 	strnlen \
 	strtod_l \
+	strtold_l \
 	sysconf \
 	sysinfo \
 	timegm \

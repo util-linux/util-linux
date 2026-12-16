@@ -1,0 +1,4 @@
+expr: NUM == "inf"
+
+NAME NUM
+bbb  inf
