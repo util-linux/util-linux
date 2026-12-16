@@ -508,13 +508,35 @@ static void arm_decode(struct lscpu_cxt *cxt, struct lscpu_cputype *ct)
 		ct->nr_socket_on_cluster = get_number_of_physical_sockets_from_dmi();
 }
 
+static bool has_dt_socket_topology(struct lscpu_cxt *cxt)
+{
+	size_t i;
+
+	if (access(_PATH_SYS_DT_CPUMAP, F_OK) != 0)
+		return false;
+
+	for (i = 0; i < cxt->npossibles; i++) {
+		struct lscpu_cpu *cpu = cxt->cpus[i];
+		int id;
+
+		if (!cpu)
+			continue;
+		if (ul_path_readf_s32(cxt->syscpu, &id,
+				      "cpu%d/topology/cluster_id",
+				      cpu->logical_id) == 0 && id >= 0)
+			return true;
+	}
+
+	return false;
+}
+
 static int is_cluster_arm(struct lscpu_cxt *cxt)
 {
-	struct stat st;
-
 	if (is_live(cxt)
 	    && strcmp(cxt->arch->name, "aarch64") == 0
-	    && stat(_PATH_ACPI_PPTT, &st) < 0 && cxt->ncputypes == 1)
+	    && cxt->ncputypes == 1
+	    && access(_PATH_ACPI_PPTT, F_OK) != 0
+	    && !has_dt_socket_topology(cxt))
 		return 1;
 	else
 		return 0;
