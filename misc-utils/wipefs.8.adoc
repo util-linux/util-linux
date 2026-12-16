@@ -88,6 +88,14 @@ Limit the set of printed or erased signatures. More than one type may be specifi
 
 include::man-common/help-version.adoc[]
 
+== EXIT STATUS
+
+*wipefs* returns 0 on success and 1 on failure: an invalid command line, or a device that cannot be opened, probed, erased or flushed.
+
+With *--lock=nonblock*, a device that another process has locked is skipped; *wipefs* continues with the remaining devices and returns 1.
+
+A signature that is skipped on purpose is not a failure. A partition table on a device that is not a whole disk, such as a partition or a regular file, is left in place without *--force*, and the exit status is still 0.
+
 == ENVIRONMENT
 
 *LIBBLKID_DEBUG*=all::
