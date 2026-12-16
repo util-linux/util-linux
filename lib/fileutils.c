@@ -523,7 +523,7 @@ FILE *fopen_at_no_link(int dir, const char *filename,
 }
 #endif /* HAVE_OPENAT */
 
-#if defined(SYS_openat2)
+#if defined(SYS_openat2) && defined(HAVE_LINUX_OPENAT2_H)
 int ul_openat_resolve(int dirfd, const char *path, int flags,
 		      mode_t mode, unsigned long long resolve)
 {
