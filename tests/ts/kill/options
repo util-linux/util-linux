@@ -59,6 +59,36 @@ try_option -1
 try_option -HUP
 try_option -SIGHUP
 
+# A number that does not fit in an int is refused, not cut to one:
+# 4294967298 is 2^32 + 2, which an int makes 2 (SIGINT).
+try_bad_option()
+{
+	"$HELPER_SYMLINK" >> "$TS_OUTPUT" 2>> "$TS_ERRLOG" &
+	TEST_PID=$!
+	check_test_sigreceive $TEST_PID
+	[ $? -eq 1 ] || echo "${HELPER_SYMLINK##*/} helper did not start" >> "$TS_OUTPUT"
+
+	if "$TS_CMD_KILL" "$@" $TEST_PID >> "$TS_OUTPUT" 2> /dev/null; then
+		echo "kill $* did not fail" >> "$TS_OUTPUT"
+		all_ok=false
+	fi
+	"$TS_CMD_KILL" -s 1 $TEST_PID 2> /dev/null
+	wait $TEST_PID
+	if [ $? -ne 1 ]; then
+		echo "kill $* sent a signal" >> "$TS_OUTPUT"
+		all_ok=false
+	fi
+}
+
+try_bad_option -s 4294967298
+try_bad_option --signal 4294967298
+try_bad_option -4294967298
+
+if "$TS_CMD_KILL" -l 4294967298 >> "$TS_OUTPUT" 2> /dev/null; then
+	echo "kill -l 4294967298 did not fail" >> "$TS_OUTPUT"
+	all_ok=false
+fi
+
 if $all_ok; then
 	echo 'all ok' >> "$TS_OUTPUT"
 fi

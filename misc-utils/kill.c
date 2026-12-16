@@ -265,7 +265,7 @@ static void err_nosig(char *name)
 
 static int arg_to_signum(char *arg, int maskbit)
 {
-	int numsig;
+	long numsig;
 	char *ep;
 
 	if (isdigit(*arg)) {
