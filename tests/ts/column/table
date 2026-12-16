@@ -255,6 +255,12 @@ echo -e 'A:B:C\naa:b1|b2|b3:cc\nxx:y1|y2:zz' \
 			>> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
 ts_finalize_subtest
 
+ts_init_subtest "wrap-separator-empty"
+echo -e '0:1:2\na::b|c\nx:y:z' \
+			| $TS_CMD_COLUMN --table --separator ':' --table-wrap 3 --wrap-separator '' \
+			>> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
+ts_finalize_subtest
+
 ts_init_subtest "header-as-columns"
 echo -e 'NAME\tAGE\tCITY\nAlice\t30\tNew York\nBob\t25\tLos Angeles' \
 			| $TS_CMD_COLUMN --table --table-header-as-columns >> "$TS_OUTPUT" 2>> "$TS_ERRLOG"

@@ -293,7 +293,7 @@ static char *apply_wrap_separator(const char *data, const char *wrap_sep, size_t
 	const char *q;
 	size_t sep_len, data_len;
 
-	if (!data || !wrap_sep || !result_size)
+	if (!data || !wrap_sep || !*wrap_sep || !result_size)
 		return NULL;
 
 	sep_len = strlen(wrap_sep);
