@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+
+#
+# This file is part of util-linux.
+#
+# This file is free software; you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation; either version 2 of the License, or
+# (at your option) any later version.
+#
+# This file is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+
+TS_TOPDIR="${0%/*}/../.."
+TS_DESC="exit status"
+
+. "$TS_TOPDIR"/functions.sh
+
+ts_init "$*"
+
+ts_check_test_command "$TS_CMD_WIPEFS"
+ts_check_test_command "$TS_CMD_SFDISK"
+ts_check_test_command "$TS_CMD_FLOCK"
+
+img="$(ts_image_init 10)"
+errfile="$TS_OUTDIR/exit-status.stderr"
+
+# replace the image path in error messages
+function errlog {
+	sed -e "s|$img|IMAGE|g" "$errfile" >> "$TS_ERRLOG"
+}
+
+# A partition table on a non-whole-disk device is skipped without --force.
+# That is documented default behaviour, not a failure.
+ts_init_subtest need-force
+echo -e 'label: gpt\n,1M' | "$TS_CMD_SFDISK" -q "$img" >> "$TS_OUTPUT" 2>&1
+"$TS_CMD_WIPEFS" --all "$img" >/dev/null 2> "$errfile"
+echo "rc: $?" >> "$TS_OUTPUT"
+errlog
+ts_finalize_subtest
+
+# The device is locked by another process and --lock=nonblock is used.
+ts_init_subtest locked
+"$TS_CMD_FLOCK" "$img" \
+	"$TS_CMD_WIPEFS" --all --force --lock=nonblock "$img" >/dev/null 2> "$errfile"
+echo "rc: $?" >> "$TS_OUTPUT"
+errlog
+ts_finalize_subtest
+
+# With --force the partition table is erased and wipefs succeeds.
+ts_init_subtest force
+echo -e 'label: gpt\n,1M' | "$TS_CMD_SFDISK" -q "$img" >> "$TS_OUTPUT" 2>&1
+"$TS_CMD_WIPEFS" --all --force "$img" >/dev/null 2> "$errfile"
+echo "rc: $?" >> "$TS_OUTPUT"
+errlog
+ts_finalize_subtest
+
+ts_finalize

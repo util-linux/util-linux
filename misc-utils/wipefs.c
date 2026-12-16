@@ -655,7 +655,7 @@ int
 main(int argc, char **argv)
 {
 	struct wipe_control ctl = { .devname = NULL };
-	int c;
+	int c, rc = EXIT_SUCCESS;
 	char *outarg = NULL;
 	enum {
 		OPT_LOCK = CHAR_MAX + 1,
@@ -808,7 +808,8 @@ main(int argc, char **argv)
 
 		while (optind < argc) {
 			ctl.devname = argv[optind++];
-			do_wipe(&ctl);
+			if (do_wipe(&ctl) != 0)
+				rc = EXIT_FAILURE;
 			ctl.ndevs--;
 		}
 
@@ -828,5 +829,5 @@ main(int argc, char **argv)
 		free(ctl.reread);
 #endif
 	}
-	return EXIT_SUCCESS;
+	return rc;
 }
