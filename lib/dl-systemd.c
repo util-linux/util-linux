@@ -25,6 +25,11 @@ static const struct ul_dlsym ul_systemd_symbols[] =
 #if HAVE_DECL_SD_SESSION_GET_USERNAME
 	UL_DLSYM( ul_systemd_opers, sd_session_get_username ),
 	UL_DLSYM( ul_systemd_opers, sd_session_get_tty ),
+	UL_DLSYM( ul_systemd_opers, sd_session_get_type ),
+	UL_DLSYM( ul_systemd_opers, sd_session_get_leader ),
+	UL_DLSYM( ul_systemd_opers, sd_pid_get_cgroup ),
+	UL_DLSYM( ul_systemd_opers, sd_pid_get_slice ),
+	UL_DLSYM( ul_systemd_opers, sd_pid_get_owner_uid ),
 #endif
 
 	UL_DLSYM( ul_systemd_opers, sd_journal_open ),

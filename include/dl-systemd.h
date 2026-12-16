@@ -36,6 +36,13 @@ struct ul_systemd_opers {
 #if HAVE_DECL_SD_SESSION_GET_USERNAME
 	int (*sd_session_get_username)(const char *, char **);
 	int (*sd_session_get_tty)(const char *, char **);
+	/* used to find terminals logind has no name for; all these are
+	 * older than sd_session_get_username(), which gates the block */
+	int (*sd_session_get_type)(const char *, char **);
+	int (*sd_session_get_leader)(const char *, pid_t *);
+	int (*sd_pid_get_cgroup)(pid_t, char **);
+	int (*sd_pid_get_slice)(pid_t, char **);
+	int (*sd_pid_get_owner_uid)(pid_t, uid_t *);
 #endif
 
 	/* sd-journal */

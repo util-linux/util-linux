@@ -74,7 +74,9 @@ usrbin_exec_PROGRAMS += wall
 wall_SOURCES = \
 	term-utils/wall.c \
 	term-utils/ttymsg.c \
-	term-utils/ttymsg.h
+	term-utils/ttymsg.h \
+	term-utils/ttyscan.c \
+	term-utils/ttyscan.h
 MANPAGES += term-utils/wall.1
 dist_noinst_DATA += term-utils/wall.1.adoc
 wall_CFLAGS = $(SUID_CFLAGS) $(AM_CFLAGS)
@@ -102,6 +104,21 @@ endif
 endif
 endif
 endif # BUILD_WALL
+
+check_PROGRAMS += test_ttyscan
+test_ttyscan_SOURCES = term-utils/ttyscan.c
+test_ttyscan_CFLAGS = $(AM_CFLAGS) -DTEST_PROGRAM_TTYSCAN
+test_ttyscan_LDADD = $(LDADD) libcommon.la
+if HAVE_SYSTEMD
+test_ttyscan_SOURCES += $(systemd_sources)
+if USE_DLOPEN_SYSTEMD
+test_ttyscan_SOURCES += $(common_dl_sources)
+test_ttyscan_LDADD += $(common_dl_ldadd)
+else
+test_ttyscan_LDADD += $(SYSTEMD_LIBS)
+endif
+test_ttyscan_CFLAGS += $(SYSTEMD_CFLAGS)
+endif
 
 
 if BUILD_WRITE
