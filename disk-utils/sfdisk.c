@@ -159,7 +159,7 @@ static int get_user_reply(const char *prompt, char *buf, size_t bufsz)
 	for (p = buf; *p && !isgraph(*p); p++);	/* get first non-blank */
 
 	if (p > buf)
-		memmove(buf, p, p - buf);	/* remove blank space */
+		memmove(buf, p, strlen(p) + 1);	/* remove blank space */
 	sz = strlen(buf);
 	if (sz && *(buf + sz - 1) == '\n')
 		*(buf + sz - 1) = '\0';
