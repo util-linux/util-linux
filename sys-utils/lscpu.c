@@ -463,8 +463,8 @@ static char *get_cell_data(
 			snprintf(buf, bufsz, "%.4f", cpu->mhz_min_freq);
 		break;
 	case COL_CPU_MODELNAME:
-		if (cpu->type && cpu->type->modelname)
-			xstrncpy(buf, cpu->type->modelname, bufsz);
+		if (cpu->type && (cpu->type->modelname || cpu->type->uarch))
+			xstrncpy(buf, cpu->type->modelname ?: cpu->type->uarch, bufsz);
 		break;
 	}
 	return buf;
@@ -900,7 +900,9 @@ print_summary_cputype(struct lscpu_cxt *cxt,
 		     struct libscols_table *tb,
 		     struct libscols_line *sec)
 {
-	sec = add_summary_s(tb, sec, _("Model name:"), ct->modelname ? ct->modelname : "-");
+	sec = add_summary_s(tb, sec, _("Model name:"), ct->modelname ?: ct->uarch ?: "-");
+	if (ct->modelname && ct->uarch)
+		add_summary_s(tb, sec, _("Microarchitecture:"), ct->uarch);
 	if (ct->bios_modelname)
 		add_summary_s(tb, sec, _("BIOS Model name:"), ct->bios_modelname);
 	if (ct->bios_family)

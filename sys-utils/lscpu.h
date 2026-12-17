@@ -117,6 +117,7 @@ struct lscpu_cputype {
 
 	char	*isa;	/* loongarch, riscv */
 	char	*mmu;	/* riscv */
+	char	*uarch;	/* riscv */
 };
 
 /* dispatching modes */

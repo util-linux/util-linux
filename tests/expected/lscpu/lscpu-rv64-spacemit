@@ -1,0 +1,45 @@
+Byte Order:          Little Endian
+CPU(s):              8
+On-line CPU(s) list: 0-7
+Vendor ID:           0x710
+Model name:          Spacemit(R) X60
+Microarchitecture:   spacemit,x60
+CPU family:          0x8000000058000001
+Model:               0x1000000049772200
+Thread(s) per core:  1
+Core(s) per socket:  8
+Socket(s):           1
+CPU(s) scaling MHz:  100%
+CPU max MHz:         1600.0000
+CPU min MHz:         614.4000
+ISA:                 rv64imafdcv zicbom zicboz zicntr zicond zicsr zifencei zihintpause zihpm zfh zfhmin zca zcd zba zbb zbc zbs zkt zve32f zve32x zve64d zve64f zve64x zvfh zvfhmin zvkt sscofpmf sstc svinval svnapot svpbmt
+MMU:                 sv39
+L1d cache:           256 KiB (8 instances)
+L1i cache:           256 KiB (8 instances)
+L2 cache:            1 MiB (2 instances)
+
+# The following is the parsable format, which can be fed to other
+# programs. Each different item in every column has an unique ID
+# starting usually from zero.
+# CPU,Core,Socket,Node,,L1d,L1i,L2
+0,0,0,,,0,0,0
+1,1,0,,,1,1,0
+2,2,0,,,2,2,0
+3,3,0,,,3,3,0
+4,4,0,,,4,4,1
+5,5,0,,,5,5,1
+6,6,0,,,6,6,1
+7,7,0,,,7,7,1
+
+# The following is the parsable format, which can be fed to other
+# programs. Each different item in every column has an unique ID
+# starting usually from zero.
+# CPU,Core,Socket,Node,,L1d,L1i,L2
+0,0,0,,,0,0,0
+1,1,0,,,1,1,0
+2,2,0,,,2,2,0
+3,3,0,,,3,3,0
+4,0,0,,,4,4,1
+5,1,0,,,5,5,1
+6,2,0,,,6,6,1
+7,3,0,,,7,7,1
