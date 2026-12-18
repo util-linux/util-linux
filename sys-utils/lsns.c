@@ -21,7 +21,8 @@
 #include <sys/types.h>
 #include <libsmartcols.h>
 #include <libmount.h>
-# include <stdbool.h>
+#include <stdbool.h>
+#include <search.h>
 
 #ifdef HAVE_LINUX_NET_NAMESPACE_H
 # include <sys/socket.h>
@@ -207,6 +208,7 @@ enum {
 struct lsns {
 	struct list_head processes;
 	struct list_head namespaces;
+	void *namespaces_tree;	/* tsearch(3) index of namespaces by id */
 
 	pid_t	fltr_pid;	/* filter out by PID */
 	ino_t	fltr_ns;	/* filter out by namespace */
@@ -227,11 +229,12 @@ struct lsns {
 	struct libscols_filter *filter;
 };
 
+#ifdef HAVE_LINUX_NET_NAMESPACE_H
 struct netnsid_cache {
 	ino_t ino;
 	int   id;
-	struct list_head netnsids;
 };
+#endif
 
 /* "userdata" used by callback for libsmartcols filter */
 struct filler_data {
@@ -240,7 +243,9 @@ struct filler_data {
 	struct lsns_process *proc;
 };
 
-static struct list_head netnsids_cache;
+#ifdef HAVE_LINUX_NET_NAMESPACE_H
+static void *netnsids_cache;
+#endif
 
 static int netlink_fd = -1;
 
@@ -432,33 +437,51 @@ error:
 	return rc;
 }
 
+static void do_nothing(void *node __attribute__((__unused__)))
+{
+}
+
+static int cmp_ns_ino(const void *a, const void *b)
+{
+	const struct lsns_namespace *na = a, *nb = b;
+
+	return cmp_numbers(na->id, nb->id);
+}
+
+static int cmp_proc_pid(const void *a, const void *b)
+{
+	const struct lsns_process *pa = a, *pb = b;
+
+	return cmp_numbers(pa->pid, pb->pid);
+}
+
 static struct lsns_namespace *get_namespace(struct lsns *ls, ino_t ino)
 {
-	struct list_head *p;
+	struct lsns_namespace key = { .id = ino };
+	struct lsns_namespace **found;
 
-	list_for_each(p, &ls->namespaces) {
-		struct lsns_namespace *ns = list_entry(p, struct lsns_namespace, namespaces);
-
-		if (ns->id == ino)
-			return ns;
-	}
-	return NULL;
+	found = tfind(&key, &ls->namespaces_tree, cmp_ns_ino);
+	return found ? *found : NULL;
 }
 
 
 #ifdef HAVE_LINUX_NET_NAMESPACE_H
+static int cmp_netnsid_cache(const void *a, const void *b)
+{
+	const struct netnsid_cache *ea = a, *eb = b;
+
+	return cmp_numbers(ea->ino, eb->ino);
+}
+
 static int netnsid_cache_find(ino_t netino, int *netnsid)
 {
-	struct list_head *p;
+	struct netnsid_cache key = { .ino = netino };
+	struct netnsid_cache **found;
 
-	list_for_each(p, &netnsids_cache) {
-		struct netnsid_cache *e = list_entry(p,
-						     struct netnsid_cache,
-						     netnsids);
-		if (e->ino == netino) {
-			*netnsid = e->id;
-			return 1;
-		}
+	found = tfind(&key, &netnsids_cache, cmp_netnsid_cache);
+	if (found) {
+		*netnsid = (*found)->id;
+		return 1;
 	}
 
 	return 0;
@@ -466,13 +489,18 @@ static int netnsid_cache_find(ino_t netino, int *netnsid)
 
 static void netnsid_cache_add(ino_t netino, int netnsid)
 {
-	struct netnsid_cache *e;
+	struct netnsid_cache *e, **found;
 
 	e = xcalloc(1, sizeof(*e));
 	e->ino = netino;
 	e->id  = netnsid;
-	INIT_LIST_HEAD(&e->netnsids);
-	list_add(&e->netnsids, &netnsids_cache);
+	found = tsearch(e, &netnsids_cache, cmp_netnsid_cache);
+	if (!found)
+		err_oom();
+	if (*found != e) {
+		(*found)->id = netnsid;
+		free(e);
+	}
 }
 
 static int get_netnsid_via_netlink_send_request(int target_fd)
@@ -799,25 +827,43 @@ static struct lsns_namespace *add_namespace(struct lsns *ls, enum lsns_type type
 	ns->related_id[RELA_OWNER] = owner_ino;
 	ns->netnsid = netnsid;
 
+	if (tsearch(ns, &ls->namespaces_tree, cmp_ns_ino) == NULL)
+		err_oom();
 	list_add_tail(&ns->namespaces, &ls->namespaces);
 	return ns;
 }
 
-static int add_process_to_namespace(struct lsns *ls, struct lsns_namespace *ns, struct lsns_process *proc)
+static void connect_processes(struct lsns *ls)
 {
 	struct list_head *p;
-
-	DBG_OBJ(NS, ns, ul_debug("add process [%p] pid=%d to %s[%ju]",
-		proc, proc->pid, ns_names[ns->type], (uintmax_t)ns->id));
+	void *proc_tree = NULL;
 
 	list_for_each(p, &ls->processes) {
-		struct lsns_process *xproc = list_entry(p, struct lsns_process, processes);
+		struct lsns_process *proc = list_entry(p, struct lsns_process, processes);
 
-		if (xproc->pid == proc->ppid)		/* my parent */
-			proc->parent = xproc;
-		else if (xproc->ppid == proc->pid)	/* my child */
-			xproc->parent = proc;
+		if (tsearch(proc, &proc_tree, cmp_proc_pid) == NULL)
+			err_oom();
 	}
+
+	list_for_each(p, &ls->processes) {
+		struct lsns_process *proc = list_entry(p, struct lsns_process, processes);
+		struct lsns_process key = { .pid = proc->ppid };
+		struct lsns_process **parent;
+
+		if (!proc->ppid)
+			continue;
+		parent = tfind(&key, &proc_tree, cmp_proc_pid);
+		if (parent)
+			proc->parent = *parent;
+	}
+
+	tdestroy(proc_tree, do_nothing);
+}
+
+static int add_process_to_namespace(struct lsns_namespace *ns, struct lsns_process *proc)
+{
+	DBG_OBJ(NS, ns, ul_debug("add process [%p] pid=%d to %s[%ju]",
+		proc, proc->pid, ns_names[ns->type], (uintmax_t)ns->id));
 
 	list_add_tail(&proc->ns_siblings[ns->type], &ns->processes);
 	ns->nprocs++;
@@ -973,23 +1019,16 @@ static void connect_namespaces(struct lsns *ls)
 
 	list_for_each(p, &ls->namespaces) {
 		struct lsns_namespace *ns = list_entry(p, struct lsns_namespace, namespaces);
-		struct list_head *pp;
-		list_for_each(pp, &ls->namespaces) {
-			struct lsns_namespace *pns = list_entry(pp, struct lsns_namespace, namespaces);
-			if (ns->type == LSNS_TYPE_USER
-			    || ns->type == LSNS_TYPE_PID) {
-				if (ns->related_id[RELA_PARENT] == pns->id)
-					ns->related_ns[RELA_PARENT] = pns;
-				if (ns->related_id[RELA_OWNER] == pns->id)
-					ns->related_ns[RELA_OWNER] = pns;
-				if (ns->related_ns[RELA_PARENT] && ns->related_ns[RELA_OWNER])
-					break;
-			} else {
-				if (ns->related_id[RELA_OWNER] == pns->id) {
-					ns->related_ns[RELA_OWNER] = pns;
-					break;
-				}
-			}
+		if (ns->type == LSNS_TYPE_USER || ns->type == LSNS_TYPE_PID) {
+			if (ns->related_id[RELA_PARENT])
+				ns->related_ns[RELA_PARENT] =
+					get_namespace(ls, ns->related_id[RELA_PARENT]);
+			if (ns->related_id[RELA_OWNER])
+				ns->related_ns[RELA_OWNER] =
+					get_namespace(ls, ns->related_id[RELA_OWNER]);
+		} else if (ns->related_id[RELA_OWNER]) {
+			ns->related_ns[RELA_OWNER] =
+				get_namespace(ls, ns->related_id[RELA_OWNER]);
 		}
 
 		/* lsns scans /proc/[0-9]+ for finding namespaces.
@@ -1067,6 +1106,9 @@ static int read_assigned_namespaces(struct lsns *ls)
 
 	DBG(NS, ul_debug("reading namespace"));
 
+	if (ls->tree == LSNS_TREE_PROCESS)
+		connect_processes(ls);
+
 	list_for_each(p, &ls->processes) {
 		size_t i;
 		struct lsns_namespace *ns;
@@ -1085,7 +1127,7 @@ static int read_assigned_namespaces(struct lsns *ls)
 				if (!ns)
 					return -ENOMEM;
 			}
-			add_process_to_namespace(ls, ns, proc);
+			add_process_to_namespace(ns, proc);
 		}
 	}
 	return 0;
@@ -1523,11 +1565,6 @@ static void free_lsns_process(struct lsns_process *lsns_p)
 	free(lsns_p);
 }
 
-static void free_netnsid_caches(struct netnsid_cache *cache)
-{
-	free(cache);
-}
-
 static void free_lsns_namespace(struct lsns_namespace *lsns_n)
 {
 	free(lsns_n);
@@ -1535,8 +1572,13 @@ static void free_lsns_namespace(struct lsns_namespace *lsns_n)
 
 static void free_all(struct lsns *ls)
 {
+	tdestroy(ls->namespaces_tree, do_nothing);
+	ls->namespaces_tree = NULL;
 	list_free(&ls->processes, struct lsns_process, processes, free_lsns_process);
-	list_free(&netnsids_cache, struct netnsid_cache, netnsids, free_netnsid_caches);
+#ifdef HAVE_LINUX_NET_NAMESPACE_H
+	tdestroy(netnsids_cache, free);
+	netnsids_cache = NULL;
+#endif
 	list_free(&ls->namespaces, struct lsns_namespace, namespaces, free_lsns_namespace);
 }
 
@@ -1674,7 +1716,6 @@ int main(int argc, char *argv[])
 
 	INIT_LIST_HEAD(&ls.processes);
 	INIT_LIST_HEAD(&ls.namespaces);
-	INIT_LIST_HEAD(&netnsids_cache);
 
 	while ((c = getopt_long(argc, argv,
 				"JlPp:o:nruhVt:T::WQ:H", long_opts, NULL)) != -1) {
