@@ -131,52 +131,6 @@ struct filter_node *filter_new_param(
 	return (struct filter_node *) n;
 }
 
-/* Consecutive ERE quantifiers (a++, a**), nested group repetitions
- * ((a+)+, (a*)*), and large interval bounds ({,N} where N is huge)
- * cause glibc regcomp() to allocate gigabytes for the NFA. */
-static int is_unsafe_regex(const char *pattern)
-{
-	size_t i, len = strlen(pattern);
-
-	for (i = 0; i + 1 < len; i++) {
-		if ((pattern[i] == '+' || pattern[i] == '*')
-		    && (pattern[i + 1] == '+' || pattern[i + 1] == '*'))
-			return 1;
-
-		if (pattern[i] == ')'
-		    && (pattern[i + 1] == '+' || pattern[i + 1] == '*')) {
-			int j;
-
-			for (j = (int) i - 1; j >= 0; j--) {
-				if (pattern[j] == '(')
-					break;
-				if (pattern[j] == '+' || pattern[j] == '*')
-					return 1;
-			}
-		}
-
-		/* reject large ERE interval bounds like {,32232} or {1,9999} */
-		if (pattern[i] == '{') {
-			const char *p = &pattern[i + 1];
-
-			while (*p && *p != '}') {
-				if (*p >= '0' && *p <= '9') {
-					unsigned long val;
-					char *end = NULL;
-
-					errno = 0;
-					val = strtoul(p, &end, 10);
-					if (errno || val > SCOLS_FILTER_MAX_REPCNT)
-						return 1;
-					p = end;
-				} else
-					p++;
-			}
-		}
-	}
-	return 0;
-}
-
 int filter_compile_param(struct libscols_filter *fltr, struct filter_param *n)
 {
 	int rc;
@@ -189,8 +143,45 @@ int filter_compile_param(struct libscols_filter *fltr, struct filter_param *n)
 		return -EINVAL;
 	if (strlen(n->val.str) > SCOLS_FILTER_MAX_REGSZ)
 		return -EINVAL;
-	if (is_unsafe_regex(n->val.str))
-		return -EINVAL;
+
+	/* Reject large ERE interval bounds — TRE still expands {1,N}
+	 * into catenation chains during compilation (tre_expand_ast).
+	 * Skip escaped braces (\{ \}) which are literal characters. */
+	{
+		const char *p = n->val.str;
+		int escaped = 0;
+
+		while (*p) {
+			if (escaped) {
+				escaped = 0;
+				p++;
+				continue;
+			}
+			if (*p == '\\') {
+				escaped = 1;
+				p++;
+				continue;
+			}
+			if (*p == '{') {
+				const char *q = p + 1;
+				unsigned long val;
+
+				while (*q && *q != '}') {
+					if (*q >= '0' && *q <= '9') {
+						char *end = NULL;
+
+						errno = 0;
+						val = strtoul(q, &end, 10);
+						if (errno || val > SCOLS_FILTER_MAX_REPCNT)
+							return -EINVAL;
+						q = end;
+					} else
+						q++;
+				}
+			}
+			p++;
+		}
+	}
 
 	n->re = calloc(1, sizeof(regex_t));
 	if (!n->re)
@@ -198,12 +189,36 @@ int filter_compile_param(struct libscols_filter *fltr, struct filter_param *n)
 
 	rc = regcomp(n->re, n->val.str, REG_NOSUB | REG_EXTENDED);
 	if (rc) {
+		/* regcomp failed — TNFA already freed by tre_compile() */
 		size_t size = regerror(rc, n->re, NULL, 0);
 
 		fltr->errmsg = malloc(size + 1);
-		if (!fltr->errmsg)
+		if (!fltr->errmsg) {
+			free(n->re);
+			n->re = NULL;
 			return -ENOMEM;
+		}
 		regerror(rc, n->re, fltr->errmsg, size);
+		free(n->re);
+		n->re = NULL;
+		return -EINVAL;
+	}
+	if (tre_have_backrefs(n->re)) {
+		/* compiled OK but contains backrefs —
+		 * TRE would fall back to backtracking matcher */
+		size_t size = regerror(REG_ESUBREG, n->re, NULL, 0);
+
+		fltr->errmsg = malloc(size + 1);
+		if (!fltr->errmsg) {
+			regfree(n->re);
+			free(n->re);
+			n->re = NULL;
+			return -ENOMEM;
+		}
+		regerror(REG_ESUBREG, n->re, fltr->errmsg, size);
+		regfree(n->re);
+		free(n->re);
+		n->re = NULL;
 		return -EINVAL;
 	}
 	return 0;
