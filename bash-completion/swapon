@@ -78,10 +78,17 @@ _swapon_module()
 			return 0
 			;;
 	esac
-	local DEVS
+	local DEVS f
 	DEVS="$(command lsblk -nrp -o FSTYPE,NAME | command awk '$1 ~ /swap/ { print $2 }')"
+	cur="${cur//\\/}"
 	compopt -o nospace
-	COMPREPLY=( $(compgen -fW "$DEVS LABEL= UUID= PARTLABEL= PARTUUID=" -- $cur) )
+	mapfile -t COMPREPLY < <(compgen -W "$DEVS LABEL= UUID= PARTLABEL= PARTUUID=" -- "$cur")
+	# Escape file names
+	while IFS= read -r f; do
+		[[ -d $f ]] && f+=/
+		printf -v f %q "$f"
+		COMPREPLY+=( "${f/#\\~/~}" )
+	done < <(compgen -f -- "$cur")
 	return 0
 }
 complete -F _swapon_module swapon
