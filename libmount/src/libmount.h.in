@@ -848,6 +848,7 @@ extern int mnt_context_disable_canonicalize(struct libmnt_context *cxt, int disa
 extern int mnt_context_enable_onlyonce(struct libmnt_context *cxt, int enable);
 extern int mnt_context_enable_exclusive(struct libmnt_context *cxt, int enable);
 extern int mnt_context_enable_beneath(struct libmnt_context *cxt, int enable);
+extern int mnt_context_enable_nosymlinks(struct libmnt_context *cxt, int enable);
 extern int mnt_context_enable_lazy(struct libmnt_context *cxt, int enable);
 extern int mnt_context_enable_rdonly_umount(struct libmnt_context *cxt, int enable);
 extern int mnt_context_enable_rwonly_mount(struct libmnt_context *cxt, int enable);
@@ -868,6 +869,8 @@ extern int mnt_context_is_onlyonce(struct libmnt_context *cxt)
 extern int mnt_context_is_exclusive(struct libmnt_context *cxt)
 			__ul_attribute__((nonnull));
 extern int mnt_context_is_beneath(struct libmnt_context *cxt)
+			__ul_attribute__((nonnull));
+extern int mnt_context_is_nosymlinks(struct libmnt_context *cxt)
 			__ul_attribute__((nonnull));
 extern int mnt_context_is_lazy(struct libmnt_context *cxt)
 			__ul_attribute__((nonnull));

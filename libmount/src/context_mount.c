@@ -752,7 +752,8 @@ static int do_mount_by_pattern(struct libmnt_context *cxt, const char *pattern)
 }
 
 /*
- * Pin the target for non-root users.
+ * Pin the target for non-root users (or if symlinks are rejected, see
+ * mnt_context_enable_nosymlinks()).
  *
  * The target comes from fstab, but any component of the path may be a symlink
  * controlled by the user. mnt_resolve_path() would follow it with root
@@ -776,9 +777,13 @@ static int pin_target(struct libmnt_context *cxt)
 
 		/* the kernel refuses a symlink in the path with ELOOP, which
 		 * is confusing without a hint about the new restriction */
-		if (rc == -ELOOP)
+		if (rc == -ELOOP && mnt_context_is_restricted(cxt))
 			mnt_context_sprintf_mesg(cxt, _("e symbolic links in the "
 				"mount point path are not allowed for non-root users"));
+		else if (rc == -ELOOP)
+			/* TRANSLATORS: Don't translate "e ". It's a message classifier. */
+			mnt_context_sprintf_mesg(cxt, _("e symbolic links in the "
+				"mount point path are not allowed"));
 		return rc;
 	}
 

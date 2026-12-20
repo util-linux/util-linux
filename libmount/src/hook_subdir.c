@@ -347,7 +347,7 @@ static int hook_mount_pre(
 
 	if (mnt_context_target_fd_required(cxt)) {
 		DBG_OBJ(HOOK, hs, ul_debug(
-			"subdir mount refused for non-root user (kernel < 6.15)"));
+			"subdir mount refused for pinned target (kernel < 6.15)"));
 		return -ENOTSUP;
 	}
 

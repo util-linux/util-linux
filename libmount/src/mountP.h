@@ -544,6 +544,7 @@ struct libmnt_context
 #define MNT_FL_EXCL		(1 << 16)
 #define MNT_FL_BENEATH		(1 << 17)
 #define MNT_FL_FSTYPE_EXPLICIT	(1 << 18)	/* fstype from -t or fstab, not from the system */
+#define MNT_FL_NOSYMLINKS	(1 << 19)	/* don't follow symlinks in paths */
 
 #define MNT_FL_MOUNTDATA	(1 << 20)
 #define MNT_FL_TAB_APPLIED	(1 << 21)	/* fstab merged to cxt->fs */
@@ -713,6 +714,7 @@ extern int mnt_context_update_tabs(struct libmnt_context *cxt);
 
 extern void mnt_cache_enable_noprobe(struct libmnt_cache *cache, int enable);
 
+extern int mnt_context_nosymlinks_required(struct libmnt_context *cxt);
 extern int mnt_context_target_fd_required(struct libmnt_context *cxt);
 extern int mnt_context_get_target_fd(struct libmnt_context *cxt);
 extern void mnt_context_close_target_fd(struct libmnt_context *cxt);
