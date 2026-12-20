@@ -73,6 +73,7 @@ _mount_module()
 				--test-opts
 				--read-only
 				--ro
+				--reject-symlinks
 				--types
 				--source
 				--target

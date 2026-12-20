@@ -584,6 +584,7 @@ static void __attribute__((__noreturn__)) usage(void)
 	fputs(_(" -o, --options <list>    comma-separated list of mount options\n"), out);
 	fputs(_(" -O, --test-opts <list>  limit the set of filesystems (use with -a)\n"), out);
 	fputs(_(" -r, --ro, --read-only   mount the filesystem read-only (same as -o ro)\n"), out);
+	fputs(_("     --reject-symlinks   fail if a path contains a symbolic link\n"), out);
 	fputs(_(" -t, --types <list>      limit the set of filesystem types\n"), out);
 	fputs(_("     --source <src>      explicitly specifies source (path, label, uuid)\n"), out);
 	fputs(_("     --target <target>   explicitly specifies mountpoint\n"), out);
@@ -713,6 +714,7 @@ int main(int argc, char **argv)
 		MOUNT_OPT_ONLYONCE,
 		MOUNT_OPT_EXCL,
 		MOUNT_OPT_BENEATH,
+		MOUNT_OPT_NOSYMLINKS,
 	};
 
 	static const struct option longopts[] = {
@@ -759,6 +761,7 @@ int main(int argc, char **argv)
 		{ "options-mode",     required_argument, NULL, MOUNT_OPT_OPTMODE     },
 		{ "options-source",   required_argument, NULL, MOUNT_OPT_OPTSRC      },
 		{ "options-source-force",   no_argument, NULL, MOUNT_OPT_OPTSRC_FORCE},
+		{ "reject-symlinks",  no_argument,       NULL, MOUNT_OPT_NOSYMLINKS  },
 		{ "namespace",        required_argument, NULL, 'N'                   },
 		{ NULL, 0, NULL, 0 }
 	};
@@ -796,7 +799,8 @@ int main(int argc, char **argv)
 		    !strchr("hlLUVvrist", c) &&
 		    c != MOUNT_OPT_TARGET &&
 		    c != MOUNT_OPT_SOURCE &&
-		    c != MOUNT_OPT_EXCL)
+		    c != MOUNT_OPT_EXCL &&
+		    c != MOUNT_OPT_NOSYMLINKS)
 			suid_drop(cxt);
 
 		err_exclusive_options(c, longopts, excl, excl_st);
@@ -990,6 +994,9 @@ int main(int argc, char **argv)
 			break;
 		case MOUNT_OPT_BENEATH:
 			mnt_context_enable_beneath(cxt, 1);
+			break;
+		case MOUNT_OPT_NOSYMLINKS:
+			mnt_context_enable_nosymlinks(cxt, 1);
 			break;
 
 		case 'h':
