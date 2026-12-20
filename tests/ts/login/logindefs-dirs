@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+#
+# This file is part of util-linux.
+#
+# login.defs read from /etc, /run and /usr/lib, as the UAPI configuration
+# files specification describes. With libeconf, libeconf reads the files.
+#
+TS_TOPDIR="${0%/*}/../.."
+TS_DESC="defs directories"
+
+. "$TS_TOPDIR"/functions.sh
+ts_init "$*"
+
+ts_check_test_command "$TS_HELPER_LOGINDEFS"
+ts_check_test_command "$TS_HELPER_SYSINFO"
+
+# the drop-in directories are read with scandirat()
+[ "$("$TS_HELPER_SYSINFO" scandirat-ok)" = "1" ] || ts_skip "no scandirat"
+
+TESTDIR="$TS_OUTDIR/${TS_TESTNAME}-root"
+ETC_DIR="$TESTDIR/etc"
+RUN_DIR="$TESTDIR/run"
+USR_DIR="$TESTDIR/usr/lib"
+
+cleanup_dirs()
+{
+	rm -rf "$TESTDIR"
+	mkdir -p "$ETC_DIR/login.defs.d" "$RUN_DIR/login.defs.d" "$USR_DIR/login.defs.d"
+}
+
+cleanup_dirs
+"$TS_HELPER_LOGINDEFS" --root "$TESTDIR" >/dev/null 2>&1 \
+	|| ts_skip "login.defs is read by libeconf"
+
+logindefs()
+{
+	"$TS_HELPER_LOGINDEFS" --root "$TESTDIR" "$@" >> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
+}
+
+ts_init_subtest "priority"
+cleanup_dirs
+echo "STRING from-usr" > "$USR_DIR/login.defs"
+echo "STRING from-run" > "$RUN_DIR/login.defs"
+echo "STRING from-etc" > "$ETC_DIR/login.defs"
+logindefs str STRING
+rm -f "$ETC_DIR/login.defs"
+logindefs str STRING
+rm -f "$RUN_DIR/login.defs"
+logindefs str STRING
+ts_finalize_subtest
+
+ts_init_subtest "replace"
+cleanup_dirs
+# the main file is used as a whole, it does not inherit items from a
+# lower-priority main file
+printf "STRING from-usr\nNUMBER 123\n" > "$USR_DIR/login.defs"
+echo "STRING from-etc" > "$ETC_DIR/login.defs"
+logindefs str STRING
+logindefs num NUMBER
+ts_finalize_subtest
+
+ts_init_subtest "dropin"
+cleanup_dirs
+printf "STRING from-main\nNUMBER 1\n" > "$ETC_DIR/login.defs"
+echo "STRING from-usr-dropin" > "$USR_DIR/login.defs.d/50-test.defs"
+echo "STRING ignored" > "$USR_DIR/login.defs.d/60-test.conf"
+logindefs str STRING
+logindefs num NUMBER
+# a drop-in in /etc replaces the drop-in of the same name in /usr/lib
+echo "NUMBER 2" > "$ETC_DIR/login.defs.d/50-test.defs"
+logindefs str STRING
+logindefs num NUMBER
+ts_finalize_subtest
+
+ts_init_subtest "dropin-order"
+cleanup_dirs
+echo "STRING from-main" > "$ETC_DIR/login.defs"
+echo "STRING from-10" > "$RUN_DIR/login.defs.d/10-test.defs"
+echo "STRING from-20" > "$USR_DIR/login.defs.d/20-test.defs"
+logindefs str STRING
+ts_finalize_subtest
+
+ts_init_subtest "list"
+cleanup_dirs
+printf "STRING from-main\nBOOLEAN yes\n" > "$USR_DIR/login.defs"
+echo "STRING from-dropin" > "$RUN_DIR/login.defs.d/50-test.defs"
+"$TS_HELPER_LOGINDEFS" --root "$TESTDIR" 2>> "$TS_ERRLOG" \
+	| sed "s:$TESTDIR::g" >> "$TS_OUTPUT"
+logindefs bool BOOLEAN
+ts_finalize_subtest
+
+rm -rf "$TESTDIR"
+ts_finalize

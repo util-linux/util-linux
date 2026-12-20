@@ -605,10 +605,32 @@ int main(int argc, char *argv[])
 	close_stdout_atexit();
 
 	if (argc <= 1)
-		errx(EXIT_FAILURE, "usage: %s <filename> "
+		errx(EXIT_FAILURE, "usage: %s {<filename> | --root <dir>} "
 		     "[<str|num|bool> <valname>]", argv[0]);
 
-	logindefs_load_file(argv[1]);
+	if (strcmp(argv[1], "--root") == 0) {
+#ifdef HAVE_LIBECONF
+		errx(EXIT_FAILURE, "--root is not supported with libeconf");
+#else
+		char *etcdir, *rundir, *usrdir;
+
+		if (argc <= 2)
+			errx(EXIT_FAILURE, "--root requires a directory");
+
+		/* <dir>/etc, <dir>/run and <dir>/usr/lib replace the system directories */
+		xasprintf(&etcdir, "%s/etc", argv[2]);
+		xasprintf(&rundir, "%s/run", argv[2]);
+		xasprintf(&usrdir, "%s/usr/lib", argv[2]);
+		load_files(etcdir, rundir, usrdir);
+		free(etcdir);
+		free(rundir);
+		free(usrdir);
+
+		argc--;
+		argv++;
+#endif
+	} else
+		logindefs_load_file(argv[1]);
 
 	if (argc != 4) {	/* list all */
 #ifdef HAVE_LIBECONF

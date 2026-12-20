@@ -1,0 +1,4 @@
+/run//login.defs.d/50-test.defs: $STRING: 'from-dropin'
+/usr/lib//login.defs: $BOOLEAN: 'yes'
+/usr/lib//login.defs: $STRING: 'from-main'
+$BOOLEAN: 'Y'
