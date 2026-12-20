@@ -1,0 +1,3 @@
+mount: failed
+error: symbolic links in the mount point path are not allowed
+victim: not mounted

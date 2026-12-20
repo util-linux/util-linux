@@ -1,0 +1,5 @@
+mount: failed
+exit: 64
+error: symbolic links in the mount point path are not allowed
+target: mounted
+victim: not mounted

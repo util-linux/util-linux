@@ -1,0 +1,135 @@
+#!/usr/bin/env bash
+
+#
+# This file is part of util-linux.
+#
+# This file is free software; you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation; either version 2 of the License, or
+# (at your option) any later version.
+#
+# This file is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+TS_TOPDIR="${0%/*}/../.."
+TS_DESC="--reject-symlinks"
+
+. "$TS_TOPDIR"/functions.sh
+ts_init "$*"
+
+ts_check_test_command "$TS_CMD_MOUNT"
+ts_check_test_command "$TS_CMD_UMOUNT"
+ts_check_test_command "$TS_CMD_FINDMNT"
+
+ts_skip_nonroot
+ts_skip_docker
+
+BASE="$(readlink -f "$TS_OUTDIR")/${TS_TESTNAME}-dir"
+SRC="$BASE/src"			# bind source
+REAL="$BASE/real"		# directory with mountpoints
+VICTIM="$BASE/victim"		# where symlinks point to
+LINKDIR="$BASE/linkdir"		# -> $VICTIM
+FSTAB="$BASE/fstab"
+MNTERR="$BASE/mount.err"
+
+cleanup() {
+	local tgt
+
+	for tgt in "$REAL/mnt" "$REAL/mnt2" "$VICTIM/mnt"; do
+		"$TS_CMD_UMOUNT" "$tgt" &> /dev/null
+	done
+	rm -rf --one-file-system "$BASE"
+}
+
+cleanup
+trap cleanup EXIT
+
+mkdir -p "$SRC" "$REAL/mnt" "$REAL/mnt2" "$VICTIM/mnt"
+echo "data" > "$SRC/file"
+ln -s "$VICTIM" "$LINKDIR"
+ln -s "$VICTIM/mnt" "$REAL/link-mnt"
+ln -s "$SRC" "$BASE/link-src"
+
+# print "mounted" or "not mounted" for the directory
+is_mounted() {
+	if "$TS_CMD_FINDMNT" --mountpoint "$1" &> /dev/null; then
+		echo "$2: mounted" >> "$TS_OUTPUT"
+	else
+		echo "$2: not mounted" >> "$TS_OUTPUT"
+	fi
+}
+
+# mount is expected to fail; the exit code depends on the mount API for some
+# cases, so print only the result and keep the exit code in $MNTRC and the
+# error message in $MNTERR
+try_mount() {
+	MNTRC=0
+	"$TS_CMD_MOUNT" "$@" > /dev/null 2> "$MNTERR" || MNTRC=$?
+	if [ "$MNTRC" -eq 0 ]; then
+		echo "mount: success" >> "$TS_OUTPUT"
+	else
+		echo "mount: failed" >> "$TS_OUTPUT"
+	fi
+}
+
+# print the line if the error message contains the text
+check_err() {
+	grep -q "$1" "$MNTERR" && echo "error: $1" >> "$TS_OUTPUT"
+}
+
+ts_init_subtest "target-dir-symlink"
+try_mount --reject-symlinks --bind "$SRC" "$LINKDIR/mnt"
+check_err "symbolic links in the mount point path are not allowed"
+is_mounted "$VICTIM/mnt" "victim"
+"$TS_CMD_UMOUNT" "$VICTIM/mnt" &> /dev/null
+ts_finalize_subtest
+
+ts_init_subtest "target-symlink"
+try_mount --reject-symlinks --bind "$SRC" "$REAL/link-mnt"
+check_err "symbolic links in the mount point path are not allowed"
+is_mounted "$VICTIM/mnt" "victim"
+"$TS_CMD_UMOUNT" "$VICTIM/mnt" &> /dev/null
+ts_finalize_subtest
+
+ts_init_subtest "source-symlink"
+try_mount --reject-symlinks --bind "$BASE/link-src" "$REAL/mnt"
+is_mounted "$REAL/mnt" "target"
+"$TS_CMD_UMOUNT" "$REAL/mnt" &> /dev/null
+ts_finalize_subtest
+
+ts_init_subtest "no-symlinks"
+"$TS_CMD_MOUNT" --reject-symlinks --bind "$SRC" "$REAL/mnt" \
+	>> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
+is_mounted "$REAL/mnt" "target"
+cat "$REAL/mnt/file" >> "$TS_OUTPUT"
+"$TS_CMD_UMOUNT" "$REAL/mnt" >> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
+ts_finalize_subtest
+
+ts_init_subtest "mkdir"
+try_mount --reject-symlinks -o X-mount.mkdir --bind "$SRC" "$REAL/new"
+check_err "X-mount.mkdir is not supported when symbolic links are rejected"
+[ -e "$REAL/new" ] && echo "mkdir: created" >> "$TS_OUTPUT"
+"$TS_CMD_UMOUNT" "$REAL/new" &> /dev/null
+ts_finalize_subtest
+
+# the setting has to survive the context reset between fstab entries
+ts_init_subtest "all"
+cat > "$FSTAB" <<EOF
+$SRC $REAL/mnt2 none bind 0 0
+$SRC $LINKDIR/mnt none bind 0 0
+EOF
+try_mount --reject-symlinks -a -T "$FSTAB"
+echo "exit: $MNTRC" >> "$TS_OUTPUT"	# 64: some mounts failed
+check_err "symbolic links in the mount point path are not allowed"
+is_mounted "$REAL/mnt2" "target"
+is_mounted "$VICTIM/mnt" "victim"
+"$TS_CMD_UMOUNT" "$REAL/mnt2" &> /dev/null
+"$TS_CMD_UMOUNT" "$VICTIM/mnt" &> /dev/null
+ts_finalize_subtest
+
+trap - EXIT
+cleanup
+
+ts_finalize
