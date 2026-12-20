@@ -218,7 +218,8 @@ int mbs_edit_insert(struct mbs_editor *edit, wint_t c)
 {
 	size_t n, ncells;
 
-	if (edit->cur_bytes + MB_CUR_MAX > edit->max_bytes)
+	/* one byte is reserved for the terminating '\0' */
+	if (edit->cur_bytes + MB_CUR_MAX >= edit->max_bytes)
 		return 1;
 
 	n = mbs_insert(edit->buf + edit->cursor, c, &ncells);
