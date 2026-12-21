@@ -46,7 +46,8 @@ struct anon_ops {
 	const char *class;
 	bool (*probe)(const char *);
 	char * (*get_name)(struct unkn *);
-	/* Return true is handled the column. */
+	/* Return true if the column is handled. Leaving *str NULL means
+	 * there is no value for the column; the cell stays empty. */
 	bool (*fill_column)(struct proc *,
 			    struct unkn *,
 			    struct libscols_line *,
@@ -117,7 +118,8 @@ static bool unkn_fill_column(struct proc *proc,
 	default:
 		if (unkn->anon_ops && unkn->anon_ops->fill_column) {
 			if (unkn->anon_ops->fill_column(proc, unkn, ln,
-							column_id, column_index, &str))
+							column_id, column_index, &str)
+			    && str)
 				break;
 		}
 		return false;
