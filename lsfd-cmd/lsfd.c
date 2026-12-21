@@ -156,9 +156,11 @@ static struct list_head blkdrvs;
  * IPC table
  */
 
-#define IPC_TABLE_SIZE 997
+#define IPC_TABLE_INITIAL_SIZE 997
 struct ipc_table {
-	struct list_head tables[IPC_TABLE_SIZE];
+	struct list_head *tables;
+	size_t size;		/* number of slots */
+	size_t count;		/* number of ipcs */
 };
 
 static struct ipc_table ipc_table;
@@ -1622,10 +1624,19 @@ static void read_mountinfo_in_mntns(FILE *mountinfo, struct mnt_namespace *mnt_n
 		setns(self_mntns_fd, CLONE_NEWNS);
 }
 
+static struct list_head *new_ipc_slots(size_t size)
+{
+	struct list_head *tables = xcalloc(size, sizeof(*tables));
+
+	for (size_t i = 0; i < size; i++)
+		INIT_LIST_HEAD(tables + i);
+	return tables;
+}
+
 static void initialize_ipc_table(void)
 {
-	for (int i = 0; i < IPC_TABLE_SIZE; i++)
-		INIT_LIST_HEAD(ipc_table.tables + i);
+	ipc_table.size = IPC_TABLE_INITIAL_SIZE;
+	ipc_table.tables = new_ipc_slots(ipc_table.size);
 }
 
 static void free_ipc(struct ipc *ipc)
@@ -1637,8 +1648,35 @@ static void free_ipc(struct ipc *ipc)
 
 static void finalize_ipc_table(void)
 {
-	for (int i = 0; i < IPC_TABLE_SIZE; i++)
+	for (size_t i = 0; i < ipc_table.size; i++)
 		list_free(&ipc_table.tables[i], struct ipc, ipcs, free_ipc);
+	free(ipc_table.tables);
+}
+
+/*
+ * Rehash into a larger table to keep the chains short when a system has
+ * many pipes, sockets, or other IPC objects.
+ */
+static void grow_ipc_table(void)
+{
+	size_t size = ipc_table.size * 2 + 1;
+	struct list_head *tables = new_ipc_slots(size);
+
+	for (size_t i = 0; i < ipc_table.size; i++) {
+		struct list_head *e, *next;
+
+		/* list_add_tail() keeps the order of ipcs sharing a hash value. */
+		list_for_each_safe(e, next, &ipc_table.tables[i]) {
+			struct ipc *ipc = list_entry(e, struct ipc, ipcs);
+
+			list_del(e);
+			list_add_tail(e, &tables[ipc->hash % size]);
+		}
+	}
+
+	free(ipc_table.tables);
+	ipc_table.tables = tables;
+	ipc_table.size = size;
 }
 
 struct ipc *new_ipc(const struct ipc_class *class)
@@ -1652,7 +1690,7 @@ struct ipc *new_ipc(const struct ipc_class *class)
 
 struct ipc *get_ipc(struct file *file)
 {
-	int slot;
+	size_t slot;
 	struct list_head *e;
 	const struct ipc_class *ipc_class;
 
@@ -1663,7 +1701,7 @@ struct ipc *get_ipc(struct file *file)
 	if (!ipc_class)
 		return NULL;
 
-	slot = ipc_class->get_hash(file) % IPC_TABLE_SIZE;
+	slot = ipc_class->get_hash(file) % ipc_table.size;
 	list_for_each (e, &ipc_table.tables[slot]) {
 		struct ipc *ipc = list_entry(e, struct ipc, ipcs);
 		if (ipc->class != ipc_class)
@@ -1676,8 +1714,12 @@ struct ipc *get_ipc(struct file *file)
 
 void add_ipc(struct ipc *ipc, unsigned int hash)
 {
-	int slot = hash % IPC_TABLE_SIZE;
-	list_add(&ipc->ipcs, &ipc_table.tables[slot]);
+	if (ipc_table.count >= ipc_table.size)
+		grow_ipc_table();
+
+	ipc->hash = hash;
+	list_add(&ipc->ipcs, &ipc_table.tables[hash % ipc_table.size]);
+	ipc_table.count++;
 }
 
 void init_endpoint(struct ipc_endpoint *endpoint)
