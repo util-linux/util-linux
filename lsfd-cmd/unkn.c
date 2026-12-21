@@ -1331,7 +1331,7 @@ static const char *const bpf_link_type_table[] = {
 	[4]  = "iter",			/* BPF_LINK_TYPE_ITER */
 	[5]  = "netns",			/* BPF_LINK_TYPE_NETNS */
 	[6]  = "xdp",			/* BPF_LINK_TYPE_XDP */
-	[7]  = "perf_event",		/* BPF_LINK_TYPE_PERF_EVENT */
+	[7]  = "perf",			/* BPF_LINK_TYPE_PERF_EVENT */
 	[8]  = "kprobe_multi",		/* BPF_LINK_TYPE_KPROBE_MULTI */
 	[9]  = "struct_ops",		/* BPF_LINK_TYPE_STRUCT_OPS */
 	[10] = "netfilter",		/* BPF_LINK_TYPE_NETFILTER */
@@ -1339,6 +1339,7 @@ static const char *const bpf_link_type_table[] = {
 	[12] = "uprobe_multi",		/* BPF_LINK_TYPE_UPROBE_MULTI */
 	[13] = "netkit",		/* BPF_LINK_TYPE_NETKIT */
 	[14] = "sockmap",		/* BPF_LINK_TYPE_SOCKMAP */
+	[15] = "tracing_multi",		/* BPF_LINK_TYPE_TRACING_MULTI */
 };
 
 struct anon_bpf_link_data {
@@ -1358,6 +1359,13 @@ static int anon_bpf_link_type_name_to_id(const char *name)
 		if (bpf_link_type_table[i]
 		    && strcmp(bpf_link_type_table[i], name) == 0)
 			return (int)i;
+
+	/* multi-probe links attached as return probes */
+	if (strcmp(name, "kretprobe_multi") == 0)
+		return 8;	/* BPF_LINK_TYPE_KPROBE_MULTI */
+	if (strcmp(name, "uretprobe_multi") == 0)
+		return 12;	/* BPF_LINK_TYPE_UPROBE_MULTI */
+
 	return -1;
 }
 
