@@ -134,6 +134,7 @@ int fdisk_do_wipe(struct fdisk_context *cxt)
 		rc = blkid_probe_set_device(pr, cxt->dev_fd, start, size);
 		if (rc) {
 			DBG_OBJ(WIPE, wp, ul_debug("blkid_probe_set_device() failed [rc=%d]", rc));
+			blkid_free_probe(pr);
 			return rc;
 		}
 		blkid_probe_set_sectorsize(pr, cxt->sector_size);
@@ -184,8 +185,10 @@ int fdisk_check_collisions(struct fdisk_context *cxt)
 		blkid_probe_set_vfs(pr, cxt->vfs);
 
 	rc = blkid_probe_set_device(pr, cxt->dev_fd, 0, 0);
-	if (rc)
+	if (rc) {
+		blkid_free_probe(pr);
 		return rc;
+	}
 
 	blkid_probe_set_sectorsize(pr, cxt->sector_size);
 
