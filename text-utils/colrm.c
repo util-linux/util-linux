@@ -176,10 +176,10 @@ int main(int argc, char **argv)
 			errtryhelp(EXIT_FAILURE);
 		}
 
-	if (argc > 1)
-		first = strtoul_or_err(*++argv, _("invalid first argument"));
-	if (argc > 2)
-		last = strtoul_or_err(*++argv, _("invalid second argument"));
+	if (optind < argc)
+		first = strtoul_or_err(argv[optind++], _("invalid first argument"));
+	if (optind < argc)
+		last = strtoul_or_err(argv[optind], _("invalid second argument"));
 
 	while (process_input(first, last))
 		;
