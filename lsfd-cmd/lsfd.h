@@ -283,6 +283,7 @@ struct ipc {
 	const struct ipc_class *class;
 	struct list_head endpoints;
 	struct list_head ipcs;
+	unsigned int hash;	/* given to add_ipc(); used for rehashing */
 };
 
 struct ipc_endpoint {
