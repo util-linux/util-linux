@@ -399,6 +399,8 @@ int mnt_table_fetch_listmount(struct libmnt_table *tb)
 			rc = -errno;
 			break;
 		}
+		if (n == 0)
+			break;	/* the previous call returned the last IDs */
 		ls->last = ls->list[ n - 1 ];
 		rc = lsmnt_to_table(tb, ls, n, 0);
 
