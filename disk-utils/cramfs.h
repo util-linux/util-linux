@@ -102,7 +102,8 @@ struct cramfs_super {
  * if (flags & ~CRAMFS_SUPPORTED_FLAGS).  Maybe that should be
  * changed to test super.future instead.
  */
-#define CRAMFS_SUPPORTED_FLAGS (0xff)
+#define CRAMFS_SUPPORTED_FLAGS (0xff | CRAMFS_FLAG_HOLES | \
+				CRAMFS_FLAG_SHIFTED_ROOT_OFFSET)
 
 /* Uncompression interfaces to the underlying zlib */
 int cramfs_uncompress_block(void *dst, int dstlen, void *src, int srclen);

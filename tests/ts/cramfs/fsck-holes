@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+
+#
+# This file is part of util-linux.
+#
+# This file is free software; you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation; either version 2 of the License, or
+# (at your option) any later version.
+#
+# This file is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+TS_TOPDIR="${0%/*}/../.."
+TS_DESC="fsck holes"
+
+. "$TS_TOPDIR"/functions.sh
+ts_init "$*"
+
+ts_check_test_command "$TS_CMD_MKCRAMFS"
+ts_check_test_command "$TS_CMD_FSCKCRAMFS"
+ts_check_prog "dd"
+
+IMAGE_SOURCE="$TS_OUTDIR/${TS_TESTNAME}-data"
+IMAGE_FILE="$TS_OUTDIR/${TS_TESTNAME}-cramfs.img"
+EXTRACT_DIR="$TS_OUTDIR/${TS_TESTNAME}-extract"
+BOOT_FILE="$TS_OUTDIR/${TS_TESTNAME}-boot"
+
+rm -rf "$IMAGE_SOURCE"
+mkdir -p "$IMAGE_SOURCE"
+{ echo "head"; dd if=/dev/zero bs=4096 count=5 2>/dev/null; echo "tail"; } > "$IMAGE_SOURCE/sparse"
+dd if=/dev/zero of="$IMAGE_SOURCE/zero" bs=4096 count=3 &> /dev/null
+echo "boot" > "$BOOT_FILE"
+
+function test_image() {
+	ts_log "$1"
+	rm -rf "$EXTRACT_DIR" "$IMAGE_FILE"
+	$TS_CMD_MKCRAMFS -N little -b 4096 $2 "$IMAGE_SOURCE" "$IMAGE_FILE" &> /dev/null
+	[ -s "$IMAGE_FILE" ] || ts_die "Cannot create $IMAGE_FILE"
+
+	$TS_CMD_FSCKCRAMFS -b 4096 --extract="$EXTRACT_DIR" "$IMAGE_FILE" >> $TS_OUTPUT 2>&1
+	ts_log "ret: $?"
+	diff -r "$IMAGE_SOURCE" "$EXTRACT_DIR" >> $TS_OUTPUT 2>&1
+}
+
+test_image "holes" "-z"
+test_image "image file" "-i $BOOT_FILE"
+
+rm -rf "$IMAGE_SOURCE" "$EXTRACT_DIR" "$IMAGE_FILE" "$BOOT_FILE"
+
+ts_finalize
