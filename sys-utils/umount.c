@@ -294,14 +294,25 @@ static struct libmnt_table *new_mountinfo(struct libmnt_context *cxt)
 }
 
 /*
- * like umount_one() but does not return error is @spec not mounted
+ * like umount_one() but does not return error if @fs is not mounted
  */
-static int umount_one_if_mounted(struct libmnt_context *cxt, const char *spec)
+static int umount_one_if_mounted(struct libmnt_context *cxt, struct libmnt_fs *fs)
 {
-	int rc;
-	struct libmnt_fs *fs;
+	const char *spec = mnt_fs_get_target(fs);
+	struct libmnt_fs *cur;
+	int rc, id;
 
-	rc = mnt_context_find_umount_fs(cxt, spec, &fs);
+	/* The top mount on the mountpoint still has the ID of @fs, so the
+	 * lookup in mountinfo (expensive with many mounts) would find the
+	 * same target. Don't touch the path for --lazy, --force and
+	 * --no-canonicalize, it's probably unreachable. */
+	if (!mnt_context_is_lazy(cxt) && !mnt_context_is_force(cxt)
+	    && !mnt_context_is_nocanonicalize(cxt)
+	    && mnt_id_from_path(spec, NULL, &id) == 0
+	    && id == mnt_fs_get_id(fs))
+		return umount_one(cxt, spec);
+
+	rc = mnt_context_find_umount_fs(cxt, spec, &cur);
 	if (rc == 1) {
 		rc = MNT_EX_SUCCESS;		/* already unmounted */
 		mnt_reset_context(cxt);
@@ -309,7 +320,7 @@ static int umount_one_if_mounted(struct libmnt_context *cxt, const char *spec)
 		rc = mk_exit_code(cxt, rc);	/* error */
 		mnt_reset_context(cxt);
 	} else
-		rc = umount_one(cxt, mnt_fs_get_target(fs));
+		rc = umount_one(cxt, mnt_fs_get_target(cur));
 
 	return rc;
 }
@@ -350,7 +361,7 @@ static int umount_do_recurse(struct libmnt_context *cxt,
 			goto done;
 	}
 
-	rc = umount_one_if_mounted(cxt, mnt_fs_get_target(fs));
+	rc = umount_one_if_mounted(cxt, fs);
 done:
 	mnt_free_iter(itr);
 	return rc;
@@ -497,7 +508,7 @@ static int umount_alltargets(struct libmnt_context *cxt, const char *spec, int r
 		if (rec)
 			rc = umount_do_recurse(cxt, tb, fs);
 		else
-			rc = umount_one_if_mounted(cxt, mnt_fs_get_target(fs));
+			rc = umount_one_if_mounted(cxt, fs);
 
 		if (rc != MNT_EX_SUCCESS)
 			break;
