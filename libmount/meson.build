@@ -65,6 +65,7 @@ if LINUX
     src/context_mount.c
     src/context.c
     src/config.c
+    src/overlayfs.c
 '''.split()
 endif
 
