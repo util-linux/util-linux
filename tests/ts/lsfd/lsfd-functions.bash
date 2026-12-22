@@ -39,6 +39,53 @@ function lsfd_wait_for_pausing {
 	done
 }
 
+# Wait until process $1 blocks in a system call, and print the number of
+# that system call.
+#
+# Return 1 if the process is gone, 2 if /proc/$1/syscall cannot be read,
+# and 3 if the process never blocks.
+#
+# Usually called in a command substitution, so it cannot report missing
+# prerequisites itself; the caller has to ts_check_prog "sleep".
+function lsfd_wait_for_syscall {
+	local PID=$1
+	local i line
+
+	for ((i = 0; i < 100; i++)); do
+		# A zombie never enters a system call again. Its stat file
+		# is still readable, so look at it first.
+		# 2>/dev/null comes first; a failing redirection is
+		# reported with the stderr in effect when it is opened.
+		line=
+		read -r line 2>/dev/null < /proc/"${PID}"/stat
+		[ -z "$line" ] && return 1
+		# "%d (comm) state ...", and comm may contain anything.
+		line=${line##*") "}
+		[ "${line%% *}" = "Z" ] && return 1
+
+		line=
+		read -r line 2>/dev/null < /proc/"${PID}"/syscall
+		[ -z "$line" ] && return 2
+
+		# "running" means the task is on a CPU rather than blocked
+		# in a system call, and a negative number means it is not
+		# in one either. 0 is a valid system call number on some
+		# archs, but never the one of a multiplexer.
+		case "${line%% *}" in
+		    (running | -* | 0)
+			;;
+		    (*)
+			echo "${line%% *}"
+			return 0
+			;;
+		esac
+
+		sleep 0.1
+	done
+
+	return 3
+}
+
 function lsfd_compare_dev {
     local LSFD=$1
     local FILE=$2

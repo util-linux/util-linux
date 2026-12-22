@@ -5831,7 +5831,20 @@ struct multiplexer {
 	bool (*fn)(bool add_stdin, int tfd, struct fdesc *fdescs, size_t n_fdescs);
 };
 
-#if defined(__NR_select) || defined(__NR_poll)
+/*
+ * The archs that still carry the original select(2) entry point map
+ * __NR_select to sys_old_select, which expects a pointer to a struct
+ * holding the arguments instead of the arguments themselves. Calling it
+ * the usual way fails with EFAULT. The 5-argument entry point is named
+ * _newselect there, and on mips and parisc it is the only one.
+ */
+#if defined(__NR__newselect)
+# define UL_NR_select	__NR__newselect
+#elif defined(__NR_select)
+# define UL_NR_select	__NR_select
+#endif
+
+#if defined(UL_NR_select) || defined(__NR_poll)
 static void sighandler_nop(int si _U_)
 {
    /* Do nothing */
@@ -5910,12 +5923,12 @@ DEFUN_WAIT_EVENT_SELECT(pselect6,
 			syscall(__NR_pselect6, n, &readfds, &writefds, &exceptfds, NULL, &sigset))
 #endif
 
-#ifdef __NR_select
+#ifdef UL_NR_select
 DEFUN_WAIT_EVENT_SELECT(select,
 			"select",
 			,
 			signal(SIGCONT,sighandler_nop);,
-			syscall(__NR_select, n, &readfds, &writefds, &exceptfds, NULL))
+			syscall(UL_NR_select, n, &readfds, &writefds, &exceptfds, NULL))
 #endif
 
 #ifdef __NR_poll
@@ -5938,7 +5951,7 @@ static struct multiplexer multiplexers [] = {
 		.fn = wait_event_pselect6,
 	},
 #endif
-#ifdef __NR_select
+#ifdef UL_NR_select
 	{
 		.name = "select",
 		.fn = wait_event_select,
@@ -5950,14 +5963,12 @@ static struct multiplexer multiplexers [] = {
 		.fn = wait_event_poll,
 	},
 #endif
-#ifdef HAVE_SIGSET_T
 #ifdef __NR_ppoll
 	{
 		.name = "ppoll",
 		.fn = wait_event_ppoll,
 	},
 #endif
-#endif	/* HAVE_SIGSET_T */
 };
 
 static struct multiplexer *lookup_multiplexer(const char *name)
