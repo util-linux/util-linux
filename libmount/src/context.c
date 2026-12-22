@@ -205,6 +205,7 @@ int mnt_reset_context(struct libmnt_context *cxt)
 	cxt->flags |= (fl & MNT_FL_RWONLY_MOUNT);
 	cxt->flags |= (fl & MNT_FL_NOSWAPMATCH);
 	cxt->flags |= (fl & MNT_FL_TABPATHS_CHECKED);
+	cxt->flags |= (fl & MNT_FL_NOSYMLINKS);
 
 	mnt_context_apply_template(cxt);
 
@@ -435,9 +436,18 @@ int mnt_context_set_restricted(struct libmnt_context *cxt, int restricted)
 	return 0;
 }
 
+/*
+ * Symlinks in the source and target paths are not followed for non-root users
+ * and when requested by mnt_context_enable_nosymlinks().
+ */
+int mnt_context_nosymlinks_required(struct libmnt_context *cxt)
+{
+	return mnt_context_is_restricted(cxt) || mnt_context_is_nosymlinks(cxt);
+}
+
 int mnt_context_target_fd_required(struct libmnt_context *cxt)
 {
-	return mnt_context_is_restricted(cxt);
+	return mnt_context_nosymlinks_required(cxt);
 }
 
 /* re-open the pinned target, see mnt_context_finalize_target() */
@@ -831,6 +841,44 @@ int mnt_context_enable_beneath(struct libmnt_context *cxt, int enable)
 int mnt_context_is_beneath(struct libmnt_context *cxt)
 {
 	return cxt->flags & MNT_FL_BENEATH ? 1 : 0;
+}
+
+/**
+ * mnt_context_enable_nosymlinks:
+ * @cxt: mount context
+ * @enable: TRUE or FALSE
+ *
+ * Enable/disable symlink-free path resolution. The mount fails if any component
+ * of the target path, of the source path for bind and move operations, or of
+ * the loop device backing file path is a symbolic link. The paths are opened
+ * without following symlinks and the operation is done on the pinned file
+ * descriptors, in the same way as for non-root users (see
+ * mnt_context_is_restricted()). Paths in /dev are still canonicalized.
+ *
+ * The X-mount.mkdir option cannot create a missing target in this mode.
+ *
+ * Returns: 0 on success, negative number in case of error.
+ *
+ * Since: 2.43
+ */
+int mnt_context_enable_nosymlinks(struct libmnt_context *cxt, int enable)
+{
+	return set_flag(cxt, MNT_FL_NOSYMLINKS, enable);
+}
+
+/**
+ * mnt_context_is_nosymlinks:
+ * @cxt: mount context
+ *
+ * Returns: 1 if symlink-free path resolution has been enabled by
+ * mnt_context_enable_nosymlinks() or 0. Note that symlinks are always rejected
+ * for non-root users, see mnt_context_is_restricted().
+ *
+ * Since: 2.43
+ */
+int mnt_context_is_nosymlinks(struct libmnt_context *cxt)
+{
+	return cxt->flags & MNT_FL_NOSYMLINKS ? 1 : 0;
 }
 
 /**
@@ -2159,7 +2207,8 @@ int mnt_context_open_tree(struct libmnt_context *cxt, const char *path, unsigned
 				oflg & AT_RECURSIVE ? " recursive" : ""));
 
 	fd = mnt_open_tree(AT_FDCWD, path, oflg,
-			mnt_context_is_restricted(cxt) ? RESOLVE_NO_SYMLINKS : 0);
+			mnt_context_nosymlinks_required(cxt) ?
+				RESOLVE_NO_SYMLINKS : 0);
 	mnt_context_syscall_save_status(cxt, "open_tree", fd >= 0);
 
 	return fd;
@@ -2223,9 +2272,9 @@ int mnt_context_prepare_srcpath(struct libmnt_context *cxt)
 		/*
 		 * Source is PATH (canonicalize)
 		 */
-		if (mnt_context_is_restricted(cxt)) {
-			/* In restricted mode, only canonicalize /dev/
-			 * paths (e.g. /dev/cdrom -> /dev/sr0) and verify
+		if (mnt_context_nosymlinks_required(cxt)) {
+			/* In restricted or nosymlinks mode, only canonicalize
+			 * /dev/ paths (e.g. /dev/cdrom -> /dev/sr0) and verify
 			 * the result stays in /dev/. For non-/dev/ paths
 			 * (e.g. disk images in user dirs), keep the
 			 * original fstab path -- symlink protection is

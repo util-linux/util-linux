@@ -1,0 +1,2 @@
+mount: failed
+error: X-mount.mkdir is not supported when symbolic links are rejected

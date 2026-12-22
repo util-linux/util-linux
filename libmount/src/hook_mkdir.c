@@ -108,12 +108,20 @@ static int hook_prepare_target(
 		struct libmnt_cache *cache;
 
 		/* supported only for root or non-suid mount(8) */
-		if (!mnt_context_is_restricted(cxt)) {
+		if (mnt_context_is_restricted(cxt))
+			rc = -EPERM;
+
+		/* ul_mkdir_p() and mnt_resolve_path() follow symlinks */
+		else if (mnt_context_is_nosymlinks(cxt)) {
+			/* TRANSLATORS: Don't translate "e ". It's a message classifier. */
+			mnt_context_sprintf_mesg(cxt, _("e X-mount.mkdir is not "
+				"supported when symbolic links are rejected"));
+			rc = -EPERM;
+		} else {
 			rc = ul_mkdir_p(tgt, mode);
 			if (rc)
 				DBG_OBJ(HOOK, hs, ul_debug("mkdir %s failed: %m", tgt));
-		} else
-			rc = -EPERM;
+		}
 
 		if (rc == 0) {
 			cache = mnt_context_get_cache(cxt);
