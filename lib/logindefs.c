@@ -34,6 +34,7 @@
 #include "c.h"
 #include "cctype.h"
 #include "closestream.h"
+#include "configs.h"
 #include "logindefs.h"
 #include "nls.h"
 #include "pathnames.h"
@@ -155,12 +156,32 @@ void logindefs_load_file(const char *filename)
 	fclose(f);
 }
 
+/*
+ * Reads login.defs as the UAPI configuration files specification describes:
+ * the first of <etcdir>/login.defs, <rundir>/login.defs and
+ * <usrdir>/login.defs, then the *.defs drop-ins from the login.defs.d
+ * directories. Later files override the settings of earlier ones.
+ */
+static void load_files(const char *etcdir, const char *rundir, const char *usrdir)
+{
+	struct list_head file_list;
+	struct list_head *current = NULL;
+	char *filename = NULL;
+
+	if (ul_configs_file_list(&file_list, NULL, etcdir, rundir, usrdir,
+				 "login", "defs") > 0) {
+		while (ul_configs_next_filename(&file_list, &current, &filename) == 0)
+			logindefs_load_file(filename);
+	}
+	ul_configs_free_list(&file_list);
+}
+
 static void load_defaults(void)
 {
+	load_files(_PATH_SYSCONFDIR, _PATH_RUNSTATEDIR, _PATH_SYSCONFSTATICDIR);
+
 	if (logindefs_loader)
 		logindefs_loader(logindefs_loader_data);
-	else
-		logindefs_load_file(_PATH_LOGINDEFS);
 }
 
 static struct item *search(const char *name)
@@ -584,10 +605,32 @@ int main(int argc, char *argv[])
 	close_stdout_atexit();
 
 	if (argc <= 1)
-		errx(EXIT_FAILURE, "usage: %s <filename> "
+		errx(EXIT_FAILURE, "usage: %s {<filename> | --root <dir>} "
 		     "[<str|num|bool> <valname>]", argv[0]);
 
-	logindefs_load_file(argv[1]);
+	if (strcmp(argv[1], "--root") == 0) {
+#ifdef HAVE_LIBECONF
+		errx(EXIT_FAILURE, "--root is not supported with libeconf");
+#else
+		char *etcdir, *rundir, *usrdir;
+
+		if (argc <= 2)
+			errx(EXIT_FAILURE, "--root requires a directory");
+
+		/* <dir>/etc, <dir>/run and <dir>/usr/lib replace the system directories */
+		xasprintf(&etcdir, "%s/etc", argv[2]);
+		xasprintf(&rundir, "%s/run", argv[2]);
+		xasprintf(&usrdir, "%s/usr/lib", argv[2]);
+		load_files(etcdir, rundir, usrdir);
+		free(etcdir);
+		free(rundir);
+		free(usrdir);
+
+		argc--;
+		argv++;
+#endif
+	} else
+		logindefs_load_file(argv[1]);
 
 	if (argc != 4) {	/* list all */
 #ifdef HAVE_LIBECONF
