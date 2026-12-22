@@ -1,0 +1,4 @@
+wipefs: IMAGE: ignoring nested "gpt" partition table on non-whole disk device
+wipefs: IMAGE: ignoring nested "gpt" partition table on non-whole disk device
+wipefs: IMAGE: ignoring nested "PMBR" partition table on non-whole disk device
+wipefs: Use the --force option to force erase.
