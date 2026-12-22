@@ -106,6 +106,7 @@ void lscpu_unref_cputype(struct lscpu_cputype *ct)
 		free(ct->dynamic_mhz);
 		free(ct->isa);
 		free(ct->mmu);
+		free(ct->uarch);
 		free(ct);
 	}
 }
@@ -149,6 +150,8 @@ static void fprintf_cputypes(FILE *f, struct lscpu_cxt *cxt)
 			fprintf(f, " model: %s\n", ct->model);
 		if (ct->modelname)
 			fprintf(f, " modelname: %s\n", ct->modelname);
+		if (ct->uarch)
+			fprintf(f, " uarch: %s\n", ct->uarch);
 		if (ct->revision)
 			fprintf(f, " revision: %s\n", ct->revision);
 		if (ct->stepping)
@@ -204,6 +207,7 @@ enum {
 	PAT_CACHE,
 	PAT_ISA,
 	PAT_MMU,
+	PAT_UARCH,
 };
 
 /*
@@ -252,7 +256,7 @@ static const struct cpuinfo_pattern type_patterns[] =
 	DEF_PAT_CPUTYPE( "revision",		PAT_REVISION,	revision),
 	DEF_PAT_CPUTYPE( "stepping",		PAT_STEPPING,	stepping),
 	DEF_PAT_CPUTYPE( "type",		PAT_TYPE,	flags),		/* sparc64 */
-	DEF_PAT_CPUTYPE( "uarch",		PAT_MODEL_NAME,	modelname),	/* riscv */
+	DEF_PAT_CPUTYPE( "uarch",		PAT_UARCH,	uarch),		/* riscv */
 	DEF_PAT_CPUTYPE( "vendor",		PAT_VENDOR,	vendor),
 	DEF_PAT_CPUTYPE( "vendor_id",		PAT_VENDOR,	vendor),	/* s390 */
 };
@@ -332,6 +336,8 @@ static int cmp_cputype(const void *x, const void *y)
 		return rc;
 	if ((rc = strcmp_members(a, b, stepping)))
 		return rc;
+	if ((rc = strcmp_members(a, b, uarch)))
+		return rc;
 
 	return 0;
 }
@@ -393,6 +399,7 @@ static void deduplicate_cputypes(struct lscpu_cxt *cxt)
 		static const size_t items[] = {
 			offsetof(struct lscpu_cputype, model),
 			offsetof(struct lscpu_cputype, modelname),
+			offsetof(struct lscpu_cputype, uarch),
 			offsetof(struct lscpu_cputype, vendor),
 			offsetof(struct lscpu_cputype, bogomips),
 			offsetof(struct lscpu_cputype, revision),
