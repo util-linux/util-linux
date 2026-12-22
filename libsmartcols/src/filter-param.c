@@ -5,6 +5,7 @@
 #include <regex.h>
 
 #include "cctype.h"
+#include "c_strtod.h"
 #include "rpmatch.h"
 #include "smartcolsP.h"
 
@@ -664,6 +665,28 @@ int filter_compare_params(struct libscols_filter *fltr __attribute__((__unused__
 	return rc;
 }
 
+/*
+ * Like ul_strtold(), but locale-independent. The filter grammar uses '.' as
+ * the decimal separator (see filter-scanner.l), so the table data has to be
+ * converted the same way to make the comparison consistent.
+ */
+static int filter_strtold(const char *str, long double *num)
+{
+	char *end = NULL;
+
+	errno = 0;
+	if (str == NULL || *str == '\0')
+		return -(errno = EINVAL);
+
+	*num = c_strtold(str, &end);
+
+	if (errno != 0)
+		return -errno;
+	if (str == end || (end && *end))
+		return -(errno = EINVAL);
+	return 0;
+}
+
 static int string_cast(int type, struct filter_param *n)
 {
 	char *str = n->val.str;
@@ -688,7 +711,7 @@ static int string_cast(int type, struct filter_param *n)
 	{
 		long double num = 0;
 		if (str)
-			rc = ul_strtold(str, &num);
+			rc = filter_strtold(str, &num);
 		if (!rc)
 			n->val.fnum = num;
 		break;
@@ -735,14 +758,56 @@ static int u64_cast(int type, struct filter_param *n)
 	return 0;
 }
 
+#define FLOAT_FRACTION	1000000000ULL	/* 9 decimal places */
+
+/*
+ * Convert to a string the same way as the data producers do (for example lsfd
+ * TIMERFD.INTERVAL), it means "<integer>.<fraction>". The integer conversions
+ * do not follow the locale, and unlike "%Lg" they do not reduce the number to
+ * 6 significant digits. The trailing zeros are removed to keep the result
+ * comparable with the original data.
+ */
+static char *float_to_string(long double fnum)
+{
+	char buf[64], *p;
+	bool neg = fnum < 0;
+	long double num = neg ? -fnum : fnum;
+	uintmax_t ip, fp;
+
+	/* Negated comparison to catch also NaN, which is not convertible to an
+	 * integer and fails every comparison. "%.0Lf" prints no fraction, so
+	 * it does not use the locale decimal separator. */
+	if (!(num < (long double) UINTMAX_MAX)) {
+		snprintf(buf, sizeof(buf), "%.0Lf", fnum);
+		return strdup(buf);
+	}
+
+	ip = (uintmax_t) num;
+	fp = (uintmax_t) ((num - ip) * FLOAT_FRACTION + 0.5L);
+	if (fp >= FLOAT_FRACTION) {
+		fp -= FLOAT_FRACTION;
+		ip++;
+	}
+
+	snprintf(buf, sizeof(buf), "%s%ju.%09ju", neg ? "-" : "", ip, fp);
+
+	p = buf + strlen(buf) - 1;
+	while (*p == '0')
+		*p-- = '\0';
+	if (*p == '.')
+		*p = '\0';
+
+	return strdup(buf);
+}
+
 static int float_cast(int type, struct filter_param *n)
 {
 	long double fnum = n->val.fnum;
 
 	switch (type) {
 	case SCOLS_DATA_STRING:
-		n->val.str = NULL;
-		if (asprintf(&n->val.str, "%Lg", fnum) <= 0)
+		n->val.str = float_to_string(fnum);
+		if (!n->val.str)
 			return -ENOMEM;
 		break;
 	case SCOLS_DATA_U64:

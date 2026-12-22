@@ -7,6 +7,7 @@
 #endif
 
 #include "smartcolsP.h"
+#include "c_strtod.h"
 #include "filter-parser.h"	/* define tokens (T_*) */
 
 void yyerror(yyscan_t *locp, struct libscols_filter *fltr, char const *fmt, ...);
@@ -51,7 +52,10 @@ false|FALSE	return T_FALSE;
 true|TRUE	return T_TRUE;
 
 {int}+\.{int}+ {
-	yylval->param_float = strtold(yytext, NULL);
+	/* The grammar above defines '.' as the decimal separator, so parse it
+	 * independently on the locale (strtold() would stop at the '.' and
+	 * silently return the integer part only in a decimal-comma locale). */
+	yylval->param_float = c_strtold(yytext, NULL);
 	return T_FLOAT;
 }
 
