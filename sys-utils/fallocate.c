@@ -373,6 +373,7 @@ int main(int argc, char **argv)
 {
 	int	c;
 	int	fd;
+	int	open_flags;
 	int	mode = 0;
 	int	dig = 0;
 	int	posix = 0;
@@ -398,7 +399,7 @@ int main(int argc, char **argv)
 	};
 
 	static const ul_excl_t excl[] = {	/* rows and cols in ASCII order */
-		{ 'c', 'd', 'i', 'p', 'w', 'x', 'z'},
+		{ 'c', 'd', 'i', 'p', 'r', 'w', 'x', 'z' },
 		{ 'c', 'i', 'n', 'w', 'x' },
 		{ 0 }
 	};
@@ -489,9 +490,14 @@ int main(int argc, char **argv)
 		err(EXIT_FAILURE, _("invalid range specified"));
 	}
 
-	/* O_CREAT makes sense only for the default fallocate(2) behavior
-	 * when mode is no specified and new space is allocated */
-	fd = open(filename, O_RDWR | (!dig && !(mode & ~FALLOC_FL_WRITE_ZEROES) ? O_CREAT : 0),
+	if (report)
+		open_flags = O_RDONLY;
+	else
+		/* O_CREAT makes sense only for the default fallocate(2) behavior
+		 * when mode is not specified and new space is allocated */
+		open_flags = O_RDWR | (!dig && !(mode & ~FALLOC_FL_WRITE_ZEROES) ? O_CREAT : 0);
+
+	fd = open(filename, open_flags,
 		  S_IRUSR | S_IWUSR | S_IRGRP | S_IWGRP | S_IROTH | S_IWOTH);
 	if (fd < 0)
 		err(EXIT_FAILURE, _("cannot open %s"), filename);
@@ -529,7 +535,9 @@ int main(int argc, char **argv)
 		}
 	}
 
-	if (close_fd(fd) != 0)
+	if (report)
+		close(fd);
+	else if (close_fd(fd) != 0)
 		err(EXIT_FAILURE, _("write failed: %s"), filename);
 
 	return EXIT_SUCCESS;

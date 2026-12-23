@@ -57,6 +57,21 @@ ts_finalize_subtest
 
 rm -f $IMAGE
 
+#
+# Report holes on a read-only file, and do not create a missing file
+#
+ts_init_subtest "report-holes-ro"
+rm -f $IMAGE "${IMAGE}.missing"
+dd if=/dev/zero bs=64K count=1 2>/dev/null | tr '\000' 'A' > $IMAGE
+chmod 444 $IMAGE
+$TS_CMD_FALLOCATE --report-holes $IMAGE >> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
+! $TS_CMD_FALLOCATE --report-holes "${IMAGE}.missing" >/dev/null 2>&1 \
+	&& [ ! -e "${IMAGE}.missing" ] \
+	&& echo "missing file not created" >> "$TS_OUTPUT"
+chmod 644 $IMAGE
+rm -f $IMAGE "${IMAGE}.missing"
+ts_finalize_subtest
+
 # With compression enabled, ZFS stores all-zero blocks as holes; see
 # https://openzfs.github.io/openzfs-docs/man/master/7/zfsprops.7.html#compression
 # Keep the allocation test, but skip the sequence requiring allocated
