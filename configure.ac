@@ -562,6 +562,15 @@ AC_COMPILE_IFELSE([AC_LANG_PROGRAM([[
 
 AC_CHECK_TYPES([struct fanotify_event_info_header], [], [], [[#include <linux/fanotify.h>]])
 
+dnl struct open_how is in <linux/openat2.h> (Linux 5.6) and in <fcntl.h> on
+dnl glibc >= 2.42; musl defines SYS_openat2 without providing the struct.
+AC_CHECK_TYPES([struct open_how], [], [], [[
+#include <fcntl.h>
+#ifdef HAVE_LINUX_OPENAT2_H
+# include <linux/openat2.h>
+#endif
+]])
+
 AC_CHECK_TYPES([struct mount_attr], [], [], [[#include <linux/mount.h>]])
 AC_CHECK_TYPES([enum fsconfig_command], [], [], [[#include <linux/mount.h>]])
 

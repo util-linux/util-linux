@@ -227,6 +227,13 @@ summary('login-chown-vcs', login_chown_vcs ? 'enabled' : 'disabled', section : '
 have = cc.has_type('struct fanotify_event_info_header', prefix : '#include <linux/fanotify.h>')
 conf.set('HAVE_STRUCT_FANOTIFY_EVENT_INFO_HEADER', have ? 1 : false)
 
+have = cc.has_type('struct open_how', args : '-D_GNU_SOURCE',
+                   prefix : '#include <fcntl.h>')
+if not have
+  have = cc.has_type('struct open_how', prefix : '#include <linux/openat2.h>')
+endif
+conf.set('HAVE_STRUCT_OPEN_HOW', have ? 1 : false)
+
 have_mountfd_api = cc.has_type('struct mount_attr', prefix : '#include <linux/mount.h>')
 conf.set('HAVE_STRUCT_MOUNT_ATTR', have_mountfd_api ? 1 : false)
 conf.set('HAVE_MOUNTFD_API', have_mountfd_api ? 1 : false)

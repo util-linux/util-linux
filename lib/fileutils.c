@@ -524,13 +524,24 @@ FILE *fopen_at_no_link(int dir, const char *filename,
 #endif /* HAVE_OPENAT */
 
 #if defined(SYS_openat2)
+# ifndef HAVE_STRUCT_OPEN_HOW
+/* openat2(2) ABI, see struct open_how in <linux/openat2.h> (Linux 5.6).
+ * Defined here because musl declares SYS_openat2 independently of the
+ * kernel headers version. */
+struct open_how {
+	uint64_t flags;
+	uint64_t mode;
+	uint64_t resolve;
+};
+# endif
+
 int ul_openat_resolve(int dirfd, const char *path, int flags,
 		      mode_t mode, unsigned long long resolve)
 {
 	struct open_how how = {
-		.flags = (__u64) flags,
-		.mode = (__u64) mode,
-		.resolve = resolve,
+		.flags = (uint64_t) flags,
+		.mode = (uint64_t) mode,
+		.resolve = (uint64_t) resolve,
 	};
 
 	return syscall(SYS_openat2, dirfd, path, &how, sizeof(how));
