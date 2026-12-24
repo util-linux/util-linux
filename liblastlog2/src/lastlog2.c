@@ -159,6 +159,13 @@ read_entry(sqlite3 *db, const char *user,
 	sqlite3_stmt *res = NULL;
 	static const char *sql = "SELECT Name,Time,TTY,RemoteHost,Service FROM Lastlog2 WHERE Name = ?";
 
+	if (tty)
+		*tty = NULL;
+	if (rhost)
+		*rhost = NULL;
+	if (pam_service)
+		*pam_service = NULL;
+
 	if (sqlite3_prepare_v2(db, sql, -1, &res, 0) != SQLITE_OK) {
 		retval = -1;
 		if (error)
@@ -183,10 +190,11 @@ read_entry(sqlite3 *db, const char *user,
 		const unsigned char *luser = sqlite3_column_text(res, 0);
 		const unsigned char *uc;
 
-		if (strcmp((const char *)luser, user) != 0) {
+		if (!luser || strcmp((const char *)luser, user) != 0) {
 			retval = -1;
 			if (error)
-				if (asprintf(error, "Returned data is for %s, not %s", luser, user) < 0)
+				if (asprintf(error, "Returned data is for %s, not %s",
+					     luser ? (const char *)luser : "(null)", user) < 0)
 				retval = -ENOMEM;
 			goto out_read_entry;
 		}
@@ -233,6 +241,20 @@ read_entry(sqlite3 *db, const char *user,
 	}
 
 out_read_entry:
+	if (retval != 0) {
+		if (tty) {
+			free(*tty);
+			*tty = NULL;
+		}
+		if (rhost) {
+			free(*rhost);
+			*rhost = NULL;
+		}
+		if (pam_service) {
+			free(*pam_service);
+			*pam_service = NULL;
+		}
+	}
 	if (res)
 		sqlite3_finalize(res);
 
@@ -390,9 +412,9 @@ ll2_update_login_time(struct ll2_context *context, const char *user,
 {
 	sqlite3 *db;
 	int retval;
-	char *tty;
-	char *rhost;
-	char *pam_service;
+	char *tty = NULL;
+	char *rhost = NULL;
+	char *pam_service = NULL;
 
 	retval = open_database_rw(context , &db, error);
 	if (retval != 0)
@@ -421,20 +443,28 @@ typedef int (*callback_f)(const char *user, int64_t ll_time,
 			  const char *pam_service, const char *cb_error);
 
 static int
-callback(void *cb_func, __attribute__((unused)) int argc, char **argv, __attribute__((unused)) char **azColName)
+callback(void *cb_func, int argc, char **argv, __attribute__((unused)) char **azColName)
 {
-	char *endptr;
+	char *endptr = NULL;
 	callback_f print_entry = cb_func;
+	int64_t ll_time = 0;
+
+	if (argc < 5)
+		return -1;
 
 	errno = 0;
 	char *cb_error = NULL;
-	int64_t ll_time = strtoll(argv[1], &endptr, 10);
-	if ((errno == ERANGE && (ll_time == INT64_MAX || ll_time == INT64_MIN))
+	if (argv[1])
+		ll_time = strtoll(argv[1], &endptr, 10);
+	if (!argv[1]
+	    || (errno == ERANGE && (ll_time == INT64_MAX || ll_time == INT64_MIN))
 	    || (endptr == argv[1]) || (*endptr != '\0'))
-		if (asprintf(&cb_error, "Invalid numeric time entry for '%s': '%s'\n", argv[0], argv[1]) < 0)
+		if (asprintf(&cb_error, "Invalid numeric time entry for '%s': '%s'\n",
+			     argv[0] ? argv[0] : "(null)",
+			     argv[1] ? argv[1] : "(null)") < 0)
 			return -1;
 
-	print_entry(argv[0], ll_time, argv[2], argv[3], argv[4], cb_error);
+	print_entry(argv[0] ? argv[0] : "", ll_time, argv[2], argv[3], argv[4], cb_error);
 	free(cb_error);
 
 	return 0;
@@ -551,10 +581,10 @@ ll2_rename_user(struct ll2_context *context, const char *user,
 		const char *newname, char **error)
 {
 	sqlite3 *db;
-	int64_t ll_time;
-	char *tty;
-	char *rhost;
-	char *pam_service;
+	int64_t ll_time = 0;
+	char *tty = NULL;
+	char *rhost = NULL;
+	char *pam_service = NULL;
 	int retval;
 
 	retval = open_database_rw(context, &db, error);
@@ -572,6 +602,7 @@ ll2_rename_user(struct ll2_context *context, const char *user,
 		sqlite3_close(db);
 		free(tty);
 		free(rhost);
+		free(pam_service);
 		return retval;
 	}
 
