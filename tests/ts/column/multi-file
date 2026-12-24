@@ -30,5 +30,13 @@ $TS_CMD_COLUMN -x -c 50 $TS_SELF/files/fivecols \
 			$TS_SELF/files/fivecols \
 			$TS_SELF/files/fivecols >> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
 
+# A short file followed by a long one, including a kept empty line.
+seq 1 > "$TS_OUTPUT.first"
+{ echo; seq 2 2000; } > "$TS_OUTPUT.second"
+$TS_CMD_COLUMN -L -c 1 "$TS_OUTPUT.first" "$TS_OUTPUT.second" \
+	> "$TS_OUTPUT.actual" 2>> "$TS_ERRLOG" || ts_failed "column failed"
+cat "$TS_OUTPUT.first" "$TS_OUTPUT.second" | cmp -s - "$TS_OUTPUT.actual" \
+	|| ts_failed "entries changed across files"
+
 ts_finalize
 
