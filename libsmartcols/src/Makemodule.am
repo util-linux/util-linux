@@ -29,7 +29,21 @@ libsmartcols_la_SOURCES= \
 	\
 	libsmartcols/src/filter.c \
 	libsmartcols/src/filter-param.c \
-	libsmartcols/src/filter-expr.c
+	libsmartcols/src/filter-expr.c \
+	\
+	lib/regex/regcomp.c \
+	lib/regex/regexec.c \
+	lib/regex/regerror.c \
+	lib/regex/tre-ast.c \
+	lib/regex/tre-compile.c \
+	lib/regex/tre-match-approx.c \
+	lib/regex/tre-match-backtrack.c \
+	lib/regex/tre-match-parallel.c \
+	lib/regex/tre-mem.c \
+	lib/regex/tre-parse.c \
+	lib/regex/tre-stack.c \
+	lib/regex/tre-filter.c \
+	lib/regex/xmalloc.c
 
 BUILT_SOURCES += libsmartcols/src/filter-parser.c \
 		 libsmartcols/src/filter-parser.h \
@@ -91,7 +105,8 @@ libsmartcols_la_CFLAGS = \
 	$(AM_CFLAGS) \
 	$(SOLIB_CFLAGS) \
 	-I$(ul_libsmartcols_incdir) \
-	-I$(top_srcdir)/libsmartcols/src
+	-I$(top_srcdir)/libsmartcols/src \
+	-I$(top_srcdir)/lib/regex
 
 EXTRA_libsmartcols_la_DEPENDENCIES = \
 	libsmartcols/src/libsmartcols.sym

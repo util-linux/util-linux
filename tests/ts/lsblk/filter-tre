@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+
+# This file is part of util-linux.
+#
+# This file is free software; you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation; either version 2 of the License, or
+# (at your option) any later version.
+#
+# This file is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+
+TS_TOPDIR="${0%/*}/../.."
+TS_DESC="filter-tre"
+
+. "$TS_TOPDIR"/functions.sh
+ts_init "$*"
+
+ts_check_test_command "$TS_CMD_LSBLK"
+
+# T1: nested quantifiers — TRE Thompson NFA handles (a+)+ without OOM.
+# Old is_unsafe_regex() rejected these as "unsafe" for glibc regcomp().
+ts_init_subtest "nested-quantifier"
+$TS_CMD_LSBLK -n -o NAME --filter 'NAME =~ "^(a+)+$"' >> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
+echo "exit: $?" >> "$TS_OUTPUT"
+ts_finalize_subtest
+
+# T2: ERE interval bound within MAX_REPCNT — TRE still expands {1,N}
+# in tre_expand_ast(), so we keep the 1024 limit. {1,1024} should pass.
+ts_init_subtest "large-interval"
+$TS_CMD_LSBLK -n -o NAME --filter 'NAME =~ "^x{1,1024}$"' >> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
+echo "exit: $?" >> "$TS_OUTPUT"
+ts_finalize_subtest
+
+# T2b: ERE interval bound exceeding MAX_REPCNT — must be rejected.
+ts_init_subtest "interval-overflow"
+$TS_CMD_LSBLK -n -o NAME --filter 'NAME =~ "^x{1,1025}$"' >> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
+echo "exit: $?" >> "$TS_OUTPUT"
+ts_finalize_subtest
+
+# T3: long filter expression > 1200 bytes — old SCOLS_FILTER_MAX_EXPRSZ=1024
+# returned -ERANGE. Limit raised to 64 KB, so 1200 bytes passes.
+ts_init_subtest "long-expression"
+long_name=$(printf '%-1200s' | tr ' ' 'a')
+$TS_CMD_LSBLK -n -o NAME --filter "NAME == \"$long_name\"" >> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
+echo "exit: $?" >> "$TS_OUTPUT"
+ts_finalize_subtest
+
+# T3b: long regex string within MAX_REGSZ (4096) — exercises TRE compile path
+ts_init_subtest "long-regex-ok"
+long_re=$(printf 'a%.0s' $(seq 1 4000))
+$TS_CMD_LSBLK -n -o NAME --filter "NAME =~ \"^${long_re}$\"" >> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
+echo "exit: $?" >> "$TS_OUTPUT"
+ts_finalize_subtest
+
+# T3c: regex string exceeding MAX_REGSZ — must be rejected
+ts_init_subtest "long-regex-overflow"
+long_re=$(printf 'a%.0s' $(seq 1 4100))
+$TS_CMD_LSBLK -n -o NAME --filter "NAME =~ \"^${long_re}$\"" >> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
+echo "exit: $?" >> "$TS_OUTPUT"
+ts_finalize_subtest
+
+# T4: regexec() positive match — verify regex matching with TRE.
+ts_init_subtest "regex-match"
+dev=$($TS_CMD_LSBLK -n -o NAME -r 2>/dev/null | head -1)
+if [ -n "$dev" ]; then
+	$TS_CMD_LSBLK -n -o NAME --filter "NAME =~ \"^${dev}\"" >/dev/null 2>> "$TS_ERRLOG"
+else
+	# no block devices (CI container) — fall back to ==, still
+	# exercises the filter parser path
+	$TS_CMD_LSBLK -n -o NAME --filter 'NAME == "sda"' >/dev/null 2>> "$TS_ERRLOG"
+fi
+echo "exit: $?" >> "$TS_OUTPUT"
+ts_finalize_subtest
+
+# T5: regexec() negative match — verify !~ operator with TRE.
+ts_init_subtest "regex-nomatch"
+if [ -n "$dev" ]; then
+	$TS_CMD_LSBLK -n -o NAME --filter "NAME !~ \"^zzzz\"" >/dev/null 2>> "$TS_ERRLOG"
+else
+	$TS_CMD_LSBLK -n -o NAME --filter 'NAME != "sda"' >/dev/null 2>> "$TS_ERRLOG"
+fi
+echo "exit: $?" >> "$TS_OUTPUT"
+ts_finalize_subtest
+
+# T6: regcomp() + regerror() — invalid regex must return parse error, non-zero exit.
+ts_init_subtest "invalid-regex"
+$TS_CMD_LSBLK --filter 'NAME =~ "["' >> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
+echo "exit: $?" >> "$TS_OUTPUT"
+ts_finalize_subtest
+
+ts_finalize
