@@ -96,6 +96,7 @@ static void remove_counters(struct libscols_filter *fltr)
 		struct libscols_counter *ct = list_entry(fltr->counters.next,
 				struct libscols_counter, counters);
 
+		filter_detach_param(ct->param);
 		filter_unref_node((struct filter_node *) ct->param);
 		list_del_init(&ct->counters);
 		free(ct->name);
@@ -438,6 +439,7 @@ int scols_counter_set_param(struct libscols_counter *ct, const char *name)
 		return -EINVAL;
 
 	if (ct->param) {
+		filter_detach_param(ct->param);
 		filter_unref_node((struct filter_node *) ct->param);
 		ct->param = NULL;
 	}
@@ -445,7 +447,10 @@ int scols_counter_set_param(struct libscols_counter *ct, const char *name)
 		ct->param = (struct filter_param *)
 				filter_new_param(ct->filter, SCOLS_DATA_U64,
 					     F_HOLDER_COLUMN, (void *) name);
-		if (!ct->param)
+		/* The params list owns one reference; the counter
+		 * holds another so the param survives a reparse. */
+		if (ct->param)
+			filter_ref_node((struct filter_no
 			return -ENOMEM;
 	}
 	return 0;
