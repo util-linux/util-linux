@@ -447,7 +447,8 @@ int scols_counter_set_param(struct libscols_counter *ct, const char *name)
 				filter_new_param(ct->filter, SCOLS_DATA_U64,
 					     F_HOLDER_COLUMN, (void *) name);
 		/* The params list owns one reference; the counter
-		 * holds another so the param survives a reparse. */
+		 * holds another so the param survives a reparse.
+		 * Detach drops the list reference on replace. */
 		if (ct->param)
 			filter_ref_node((struct filter_node *) ct->param);
 		if (!ct->param)
