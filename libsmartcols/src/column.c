@@ -1096,8 +1096,9 @@ static int scols_column_init_wrap(
 		void *tmp;
 		cl->wrap_datasz = scols_cell_get_datasiz(ce);
 
-		/* Keep room for a terminating NUL: wrap consumers treat
-		 * wrap_data as a C string, but datasiz may not include it. */
+		/* The cell data does not have to be zero terminated (see
+		 * scols_cell_refer_memory()), but the wrap chunks are used
+		 * as strings, so always terminate the copy. */
 		if (cl->wrap_datasz == SIZE_MAX)
 			return -ENOMEM;
 		if (cl->wrap_datasz + 1 > cl->wrap_datamax) {

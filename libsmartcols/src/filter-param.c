@@ -116,7 +116,11 @@ struct filter_node *filter_new_param(
 	n->holder = holder;
 	INIT_LIST_HEAD(&n->pr_params);
 
-	if (param_set_data(n, type, data) != 0) {
+	if (holder == F_HOLDER_COLUMN) {
+		/* @data is the holder (column) name, not a value of @type;
+		 * the value is fetched from the table later. */
+		n->empty = 1;
+	} else if (param_set_data(n, type, data) != 0) {
 		filter_free_param(n);
 		return NULL;
 	}
@@ -259,17 +263,13 @@ void filter_free_param(struct filter_param *n)
 	free(n);
 }
 
-/*
- * Detach a param from the filter's params list and drop the
- * reference owned by that list. A param can outlive the list
- * when another owner (for example a counter) holds its own
- * reference. Mark it empty so holder iteration skips it
- * until fresh data is fetched for it by its owner.
- * The list reference is dropped exactly once here.
- */
+/* Drop the reference held by the filter params list. The caller may
+ * hold another reference (for example a counter) and has to drop it
+ * separately with filter_unref_node(). */
 void filter_detach_param(struct filter_param *n)
 {
-	n->empty = 1;
+	if (!n)
+		return;
 	list_del_init(&n->pr_params);
 	filter_unref_node((struct filter_node *) n);
 }
@@ -279,6 +279,7 @@ void filter_free_params(struct libscols_filter *fltr)
 	while (!list_empty(&fltr->params)) {
 		struct filter_param *n = list_entry(fltr->params.next,
 					struct filter_param, pr_params);
+		/* detach first, another reference may keep @n alive */
 		filter_detach_param(n);
 	}
 	INIT_LIST_HEAD(&fltr->params);
@@ -1030,7 +1031,7 @@ int scols_filter_next_holder(struct libscols_filter *fltr,
 
 	do {
 		rc = filter_next_param(fltr, itr, &prm);
-		if (rc == 0 && (int) prm->holder == type && !prm->empty) {
+		if (rc == 0 && (int) prm->holder == type) {
 			*name = prm->holder_name;
 		}
 	} while (rc == 0 && !*name);
