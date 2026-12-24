@@ -31,9 +31,10 @@ echo >> "$TS_OUTPUT"
 printf "abc\000123" | $TS_CMD_REV --zero | tr '\0' '|' >> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
 echo >> "$TS_OUTPUT"
 
-# A line that exactly fills the initial buffer must not be joined
-# with the next line.
-{ printf '%8191s\n' x; echo abc; } | $TS_CMD_REV | tail -n 1 >> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
+# A line must not be joined with the next line, whatever its length is.
+for n in 255 256 511 512 1023 1024 4095 4096 8191 8192 16383 16384; do
+	{ printf "%${n}s\n" x; echo abc; } | $TS_CMD_REV | tail -n 1 >> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
+done
 
 # Invalid and incomplete UTF-8 must be rejected rather than treated as EOF.
 for input in '\x9b\n' '\xc3(\n' '\xe2\x82'; do
