@@ -93,6 +93,7 @@ struct column_control {
 
 	wchar_t	**ents;		/* input entries */
 	size_t	nents;		/* number of entries */
+	size_t	maxents;	/* allocated entries */
 	size_t	maxlength;	/* longest input record (line) */
 	size_t  maxncols;	/* maximal number of input columns */
 	size_t  mincolsep;	/* minimal spaces between columns */
@@ -809,11 +810,11 @@ static int add_emptyline_to_table(struct column_control *ctl)
 	return 0;
 }
 
-static void add_entry(struct column_control *ctl, size_t *maxents, wchar_t *wcs)
+static void add_entry(struct column_control *ctl, wchar_t *wcs)
 {
-	if (ctl->nents <= *maxents) {
-		*maxents += 1000;
-		ctl->ents = xreallocarray(ctl->ents, *maxents, sizeof(wchar_t *));
+	if (ctl->nents == ctl->maxents) {
+		ctl->maxents = ctl->maxents ? ctl->maxents * 2 : 1000;
+		ctl->ents = xreallocarray(ctl->ents, ctl->maxents, sizeof(*ctl->ents));
 	}
 	ctl->ents[ctl->nents] = wcs;
 	ctl->nents++;
@@ -824,7 +825,6 @@ static int read_input(struct column_control *ctl, FILE *fp)
 	wchar_t *empty = NULL;
 	char *buf = NULL;
 	size_t bufsz = 0;
-	size_t maxents = 0;
 	int rc = 0;
 	int mbs_flags = ul_mbs_locale_flags();
 
@@ -852,7 +852,7 @@ static int read_input(struct column_control *ctl, FILE *fp)
 				} else {
 					if (!empty)
 						empty = mbs_to_wcs("");
-					add_entry(ctl, &maxents, empty);
+					add_entry(ctl, empty);
 				}
 			}
 			continue;
@@ -880,7 +880,7 @@ static int read_input(struct column_control *ctl, FILE *fp)
 
 		case COLUMN_MODE_FILLCOLS:
 		case COLUMN_MODE_FILLROWS:
-			add_entry(ctl, &maxents, wcs);
+			add_entry(ctl, wcs);
 			len = width(wcs);
 			if (ctl->maxlength < len)
 				ctl->maxlength = len;
