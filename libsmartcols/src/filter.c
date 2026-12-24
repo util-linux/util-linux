@@ -438,6 +438,8 @@ int scols_counter_set_param(struct libscols_counter *ct, const char *name)
 		return -EINVAL;
 
 	if (ct->param) {
+		/* drop the params-list reference and the counter reference */
+		filter_detach_param(ct->param);
 		filter_unref_node((struct filter_node *) ct->param);
 		ct->param = NULL;
 	}
@@ -447,6 +449,9 @@ int scols_counter_set_param(struct libscols_counter *ct, const char *name)
 					     F_HOLDER_COLUMN, (void *) name);
 		if (!ct->param)
 			return -ENOMEM;
+		/* the params list holds one reference, the counter
+		 * holds another one (dropped in remove_counters()) */
+		filter_ref_node((struct filter_node *) ct->param);
 	}
 	return 0;
 }

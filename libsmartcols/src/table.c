@@ -310,6 +310,18 @@ int scols_table_remove_column(struct libscols_table *tb,
 	list_del_init(&cl->cl_columns);
 	tb->ncols--;
 	cl->table = NULL;
+
+	/* keep the sequence numbers dense, they are used as cell indexes */
+	{
+		struct libscols_iter itr;
+		struct libscols_column *p;
+		size_t n = 0;
+
+		scols_reset_iter(&itr, SCOLS_ITER_FORWARD);
+		while (scols_table_next_column(tb, &itr, &p) == 0)
+			p->seqnum = n++;
+	}
+
 	scols_unref_column(cl);
 	return 0;
 }
