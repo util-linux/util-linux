@@ -259,12 +259,26 @@ void filter_free_param(struct filter_param *n)
 	free(n);
 }
 
+/*
+ * Detach a param from the filter's params list and drop the
+ * reference owned by that list. A param can outlive the list
+ * when another owner (for example a counter) holds its own
+ * reference; detaching an already detached param is a no-op.
+ */
+void filter_detach_param(struct filter_param *n)
+{
+	if (!n || list_empty(&n->pr_params))
+		return;
+	list_del_init(&n->pr_params);
+	filter_unref_node((struct filter_node *) n);
+}
+
 void filter_free_params(struct libscols_filter *fltr)
 {
 	while (!list_empty(&fltr->params)) {
 		struct filter_param *n = list_entry(fltr->params.next,
 					struct filter_param, pr_params);
-		filter_unref_node((struct filter_node *) n);
+		filter_detach_param(n);
 	}
 	INIT_LIST_HEAD(&fltr->params);
 }
@@ -445,6 +459,9 @@ int filter_count_param(struct libscols_filter *fltr,
 	if (ct->param) {
 		int rc;
 
+		/* The counter param may be detached from the params list,
+		 * so reset its holder explicitly for each counted line. */
+		filter_param_reset_holder(ct->param);
 		ct->param->type = SCOLS_DATA_U64;
 		rc = fetch_holder_data(fltr, ct->param, ln);
 		if (rc)
@@ -1015,7 +1032,7 @@ int scols_filter_next_holder(struct libscols_filter *fltr,
 
 	do {
 		rc = filter_next_param(fltr, itr, &prm);
-		if (rc == 0 && (int) prm->holder == type) {
+		if (rc == 0 && (int) prm->holder == type && !prm->col) {
 			*name = prm->holder_name;
 		}
 	} while (rc == 0 && !*name);
