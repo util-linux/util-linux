@@ -313,11 +313,14 @@ int scols_table_remove_column(struct libscols_table *tb,
 
 	/* Column seqnums are used as indexes into line cells and
 	 * are passed to filler callbacks. Renumber the remaining
-	 * columns so that they stay dense after the removal. */
+	 * columns so that they stay dense after the removal.
+	 * The removed column is already unlinked here. */
 	{
+		struct libscols_iter itr;
 		struct libscols_column *col;
 		size_t seqnum = 0;
-		list_for_each_entry(col, &tb->tb_columns, cl_columns)
+		scols_reset_iter(&itr, SCOLS_ITER_FORWARD);
+		while (scols_table_next_column(tb, &itr, &col) == 0)
 			col->seqnum = seqnum++;
 	}
 	scols_unref_column(cl);
