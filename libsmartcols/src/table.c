@@ -310,6 +310,20 @@ int scols_table_remove_column(struct libscols_table *tb,
 	list_del_init(&cl->cl_columns);
 	tb->ncols--;
 	cl->table = NULL;
+
+	/* Column seqnums are used as indexes into line cells and
+	 * are passed to filler callbacks. Renumber the remaining
+	 * columns so that they stay dense after the removal. */
+	{
+		struct libscols_column *col;
+		size_t seqnum = 0;
+
+		/* @cl is already unlinked from tb_columns above,
+		 * so only the surviving columns are renumbered. */
+
+		list_for_each_entry(col, &tb->tb_columns, cl_columns)
+			col->seqnum = seqnum++;
+	}
 	scols_unref_column(cl);
 	return 0;
 }
