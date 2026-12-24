@@ -1096,14 +1096,19 @@ static int scols_column_init_wrap(
 		void *tmp;
 		cl->wrap_datasz = scols_cell_get_datasiz(ce);
 
-		if (cl->wrap_datasz > cl->wrap_datamax) {
-			cl->wrap_datamax = cl->wrap_datasz;
+		/* Keep room for a terminating NUL: wrap consumers treat
+		 * wrap_data as a C string, but datasiz may not include it. */
+		if (cl->wrap_datasz == SIZE_MAX)
+			return -ENOMEM;
+		if (cl->wrap_datasz + 1 > cl->wrap_datamax) {
+			cl->wrap_datamax = cl->wrap_datasz + 1;
 			tmp = realloc(cl->wrap_data, cl->wrap_datamax);
 			if (!tmp)
 				return -ENOMEM;
 			cl->wrap_data = tmp;
 		}
 		memcpy(cl->wrap_data, data, cl->wrap_datasz);
+		cl->wrap_data[cl->wrap_datasz] = '\0';
 		cl->wrap_cur = cl->wrap_data;
 		cl->wrap_next = NULL;
 	}
