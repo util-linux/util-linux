@@ -1032,7 +1032,8 @@ int scols_filter_next_holder(struct libscols_filter *fltr,
 
 	do {
 		rc = filter_next_param(fltr, itr, &prm);
-		if (rc == 0 && (int) prm->holder == type && !prm->col) {
+		if (rc == 0 && prm->col) continue;
+		if (rc == 0 && (int) prm->holder == type) {
 			*name = prm->holder_name;
 		}
 	} while (rc == 0 && !*name);
