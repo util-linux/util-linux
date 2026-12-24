@@ -451,6 +451,7 @@ int scols_counter_set_param(struct libscols_counter *ct, const char *name)
 		 * holds another so the param survives a reparse. */
 		if (ct->param)
 			filter_ref_node((struct filter_no
+				if (!ct->param)
 			return -ENOMEM;
 	}
 	return 0;
