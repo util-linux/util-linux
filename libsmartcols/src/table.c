@@ -317,10 +317,6 @@ int scols_table_remove_column(struct libscols_table *tb,
 	{
 		struct libscols_column *col;
 		size_t seqnum = 0;
-
-		/* @cl is already unlinked from tb_columns above,
-		 * so only the surviving columns are renumbered. */
-
 		list_for_each_entry(col, &tb->tb_columns, cl_columns)
 			col->seqnum = seqnum++;
 	}
