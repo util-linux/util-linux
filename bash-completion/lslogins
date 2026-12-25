@@ -23,7 +23,7 @@ _lslogins_module()
 			COMPREPLY=( $(compgen -W "short full iso" -- $cur) )
 			return 0
 			;;
-		'--wtmp-file'|'--btmp-file'|'--lastlog')
+		'--wtmp-file'|'--btmp-file'|'--lastlog-file'|'--lastlog2-file')
 			local IFS=$'\n'
 			compopt -o filenames
 			COMPREPLY=( $(compgen -f -- $cur) )
