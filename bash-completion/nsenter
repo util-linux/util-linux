@@ -5,11 +5,11 @@ _nsenter_module()
 	cur="${COMP_WORDS[COMP_CWORD]}"
 	prev="${COMP_WORDS[COMP_CWORD-1]}"
 	case $prev in
-		'-S'|'--uid')
+		'-S'|'--setuid')
 			COMPREPLY=( follow $(compgen -W "uid" -- $cur) )
 			return 0
 			;;
-		'-G'|'--gid')
+		'-G'|'--setgid')
 			COMPREPLY=( follow $(compgen -W "gid" -- $cur) )
 			return 0
 			;;
