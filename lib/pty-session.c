@@ -515,33 +515,23 @@ void ul_pty_wait_for_child(struct ul_pty *pty)
 
 	DBG(SIG, ul_debug("waiting for child [child=%d]", (int) pty->child));
 
-	if (ul_pty_is_running(pty)) {
-		/* wait for specific child */
+	/* don't block the main loop */
+	if (ul_pty_is_running(pty))
 		options = WNOHANG;
-		for (;;) {
-			pid = waitpid(pty->child, &status, options);
-			DBG(SIG, ul_debug(" waitpid done [rc=%d]", (int) pid));
-			if (pid != (pid_t) - 1) {
-				if (pty->callbacks.child_die)
-					pty->callbacks.child_die(
-							pty->callback_data,
-							pty->child, status);
-				ul_pty_set_child(pty, (pid_t) -1);
-			} else
-				break;
-		}
-	} else {
-		/* final wait */
-		while ((pid = waitpid(-1, &status, options)) > 0) {
-			DBG(SIG, ul_debug(" waitpid done [rc=%d]", (int) pid));
-			if (pid == pty->child) {
-				if (pty->callbacks.child_die)
-					pty->callbacks.child_die(
-							pty->callback_data,
-							pty->child, status);
-				ul_pty_set_child(pty, (pid_t) -1);
-			}
-		}
+
+	/*
+	 * Always wait for the specific child. The process may have other
+	 * children, for example inherited from a shell that called exec().
+	 */
+	pid = waitpid(pty->child, &status, options);
+	DBG(SIG, ul_debug(" waitpid done [rc=%d]", (int) pid));
+
+	if (pid == pty->child) {
+		if (pty->callbacks.child_die)
+			pty->callbacks.child_die(
+					pty->callback_data,
+					pty->child, status);
+		ul_pty_set_child(pty, (pid_t) -1);
 	}
 }
 
