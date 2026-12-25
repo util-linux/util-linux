@@ -5,7 +5,7 @@ _copyfilerange_module()
 	cur="${COMP_WORDS[COMP_CWORD]}"
 	prev="${COMP_WORDS[COMP_CWORD-1]}"
 	case $prev in
-		'-H'|'--help'|'-V'|'--version')
+		'-h'|'--help'|'-V'|'--version')
 			return 0
 			;;
 	esac
