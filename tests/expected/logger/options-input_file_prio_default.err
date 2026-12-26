@@ -1,0 +1,4 @@
+<139>Feb 13 23:31:30 test_tag: long line in
+<139>Feb 13 23:31:30 test_tag:  two parts
+<142>Feb 13 23:31:30 test_tag: no prefix
+ret: 0
