@@ -61,6 +61,16 @@ static const char *skip_ansi_escape(const char *p, const char *end)
 		if (q < end && (unsigned char) *q >= 0x40
 				&& (unsigned char) *q <= 0x7e)
 			return q + 1;
+	} else if (*q == ']') {
+		/* OSC payload is terminated by BEL or ST (ESC '\\'), any other
+		 * ESC means that the sequence is not complete.
+		 */
+		for (q++; q < end && *q; q++) {
+			if (*q == '\a')
+				return q + 1;
+			if (*q == '\033')
+				return q + 1 < end && q[1] == '\\' ? q + 2 : NULL;
+		}
 	} else if (*q && strchr("()*+", *q) && q + 1 < end)
 		return q + 2;
 
@@ -578,6 +588,17 @@ wc_skip_ansi_escape (wchar_t *wc)
         p++;
       if (*p >= 0x40 && *p <= 0x7e)
         return p + 1;
+    }
+  else if (*p == L']')
+    {
+      /* OSC, see skip_ansi_escape() */
+      for (p++; *p; p++)
+        {
+          if (*p == L'\a')
+            return p + 1;
+          if (*p == L'\033')
+            return p[1] == L'\\' ? p + 2 : NULL;
+        }
     }
   else if ((*p == L'(' || *p == L')' || *p == L'*' || *p == L'+') && p[1])
     return p + 2;
