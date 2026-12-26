@@ -58,10 +58,6 @@
 #include <sys/types.h>
 #include <grp.h>
 
-#if defined(USE_SYSTEMD) && HAVE_DECL_SD_SESSION_GET_USERNAME == 1
-# include "dl-systemd.h"
-#endif
-
 #include "nls.h"
 #include "xalloc.h"
 #include "strutils.h"
@@ -75,6 +71,7 @@
 #include "timeutils.h"
 #include "pwdutils.h"
 #include "strv.h"
+#include "ttyscan.h"
 
 #define	TERM_WIDTH	79
 #define	WRITE_TIME_OUT	300		/* in seconds */
@@ -97,6 +94,8 @@ static void __attribute__((__noreturn__)) usage(void)
 	fputs(_(" -g, --group <group>     only send message to group\n"), out);
 	fputs(_(" -n, --nobanner          do not print banner, works only for root\n"), out);
 	fputs(_(" -t, --timeout <timeout> write timeout in seconds\n"), out);
+	fputs(_("     --pty[=<mode>]      search terminals in /proc:\n"
+		"                           never, auto (default) or always\n"), out);
 	fputs(USAGE_SEPARATOR, out);
 	fprintf(out, USAGE_HELP_OPTIONS(25));
 	fprintf(out, USAGE_MAN_TAIL("wall(1)"));
@@ -187,7 +186,7 @@ static int is_gr_member(const char *login, const struct group_workspace *buf)
 	return 0;
 }
 
-static int has_tty(char **ttys, char *name)
+static int has_tty(char **ttys, const char *name)
 {
 	char **str;
 
@@ -195,6 +194,26 @@ static int has_tty(char **ttys, char *name)
 		if (strcmp(*str, name) == 0)
 			return 1;
 	}
+
+	return 0;
+}
+
+struct wall_scan {
+	char ***ttys;
+	const struct group_workspace *group_buf;
+};
+
+/* collects the terminals found by ul_ttyscan() */
+static int add_scanned_tty(const char *tty, const char *user, void *data)
+{
+	struct wall_scan *scan = data;
+
+	if (scan->group_buf && !is_gr_member(user, scan->group_buf))
+		return 0;
+	if (has_tty(*scan->ttys, tty))
+		return 0;
+	if (ul_strv_extend(scan->ttys, tty) < 0)
+		err(EXIT_FAILURE, _("failed to allocate lines list"));
 
 	return 0;
 }
@@ -212,11 +231,15 @@ int main(int argc, char **argv)
 	unsigned timeout = WRITE_TIME_OUT;
 	char **mvec = NULL, **ttys = NULL, **str;
 	int mvecsz = 0;
+	int scanmode = UL_TTYSCAN_AUTO;
+
+	enum { OPT_PTY = CHAR_MAX + 1 };
 
 	static const struct option longopts[] = {
 		{ "nobanner",	no_argument,		NULL, 'n' },
 		{ "timeout",	required_argument,	NULL, 't' },
 		{ "group",	required_argument,	NULL, 'g' },
+		{ "pty",	optional_argument,	NULL, OPT_PTY },
 		{ "version",	no_argument,		NULL, 'V' },
 		{ "help",	no_argument,		NULL, 'h' },
 		{ NULL,	0, NULL, 0 }
@@ -243,6 +266,17 @@ int main(int argc, char **argv)
 		case 'g':
 			group_buf = init_group_workspace(optarg);
 			break;
+		case OPT_PTY:
+			/* the bare option means "always", "auto" is default */
+			scanmode = UL_TTYSCAN_ALWAYS;
+			if (optarg) {
+				scanmode = ul_ttyscan_mode(optarg);
+				if (scanmode < 0)
+					errx(EXIT_FAILURE,
+					     _("unsupported --pty argument: %s"),
+					     optarg);
+			}
+			break;
 
 		case 'V':
 			print_version(EXIT_SUCCESS);
@@ -267,64 +301,44 @@ int main(int argc, char **argv)
 	iov.iov_base = mbuf;
 	iov.iov_len = mbufsize;
 
-#if defined(USE_SYSTEMD) && HAVE_DECL_SD_SESSION_GET_USERNAME == 1
-	if (ul_dlopen_libsystemd() == 0 && systemd_call(sd_booted)() > 0) {
-		char **sessions_list;
-		int sessions;
-
-		sessions = systemd_call(sd_get_sessions)(&sessions_list);
-		if (sessions < 0) {
-			warnx(_("error getting sessions: %s"), strerror(-sessions));
-			goto utmp;
-		}
-
-		for (int i = 0; i < sessions; i++) {
-			char *name, *tty;
-			int r;
-
-			if ((r = systemd_call(sd_session_get_username)(sessions_list[i], &name)) < 0) {
-				warnx(_("get user name failed: %s"), strerror (-r));
-				goto utmp;
-			}
-			if (!(group_buf && !is_gr_member(name, group_buf))
-			    && systemd_call(sd_session_get_tty)(sessions_list[i], &tty) >= 0
-			    && ul_strv_consume(&ttys, tty) < 0)
-				err(EXIT_FAILURE, _("failed to allocate lines list"));
-
-			free(name);
-			free(sessions_list[i]);
-		}
-		free(sessions_list);
-	}
-utmp:
-#endif
+	/* terminals known to logind, and -- depending on the mode -- those
+	 * which can be found in /proc only */
 	{
-		while ((utmpptr = getutxent())) {
-			if (!utmpptr->ut_user[0])
-				continue;
-#ifdef USER_PROCESS
-			if (utmpptr->ut_type != USER_PROCESS)
-				continue;
-#endif
-			/* Joey Hess reports that use-sessreg in /etc/X11/wdm/ produces
-			 * ut_line entries like :0, and a write to /dev/:0 fails.
-			 *
-			 * It also seems that some login manager may produce empty ut_line.
-			 */
-			if (!*utmpptr->ut_line || *utmpptr->ut_line == ':')
-				continue;
+		struct wall_scan scan = {
+			.ttys = &ttys,
+			.group_buf = group_buf
+		};
+		int rc = ul_ttyscan(scanmode, add_scanned_tty, &scan);
 
-			if (group_buf && !is_gr_member(utmpptr->ut_user, group_buf))
-				continue;
-
-			mem2strcpy(line, utmpptr->ut_line, sizeof(utmpptr->ut_line), sizeof(line));
-			if (has_tty(ttys, line))
-				continue;
-			if (ul_strv_extend(&ttys, line) < 0)
-				err(EXIT_FAILURE, _("failed to allocate lines list"));
-		}
-		endutxent();
+		if (rc < 0)
+			warnx(_("error getting sessions: %s"), strerror(-rc));
 	}
+
+	while ((utmpptr = getutxent())) {
+		if (!utmpptr->ut_user[0])
+			continue;
+#ifdef USER_PROCESS
+		if (utmpptr->ut_type != USER_PROCESS)
+			continue;
+#endif
+		/* Joey Hess reports that use-sessreg in /etc/X11/wdm/ produces
+		 * ut_line entries like :0, and a write to /dev/:0 fails.
+		 *
+		 * It also seems that some login manager may produce empty ut_line.
+		 */
+		if (!*utmpptr->ut_line || *utmpptr->ut_line == ':')
+			continue;
+
+		if (group_buf && !is_gr_member(utmpptr->ut_user, group_buf))
+			continue;
+
+		mem2strcpy(line, utmpptr->ut_line, sizeof(utmpptr->ut_line), sizeof(line));
+		if (has_tty(ttys, line))
+			continue;
+		if (ul_strv_extend(&ttys, line) < 0)
+			err(EXIT_FAILURE, _("failed to allocate lines list"));
+	}
+	endutxent();
 
 	UL_STRV_FOREACH(str, ttys) {
 		char *er = ttymsg(&iov, 1, *str, timeout);

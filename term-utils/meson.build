@@ -36,6 +36,8 @@ wall_sources = files(
   'wall.c',
   'ttymsg.c',
   'ttymsg.h',
+  'ttyscan.c',
+  'ttyscan.h',
 )
 wall_manadocs = files('wall.1.adoc')
 
