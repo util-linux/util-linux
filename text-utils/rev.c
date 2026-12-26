@@ -56,7 +56,7 @@
 #include <getopt.h>
 
 #include "nls.h"
-#include "xalloc.h"
+#include "buffer.h"
 #include "widechar.h"
 #include "c.h"
 #include "closestream.h"
@@ -95,18 +95,22 @@ static void reverse_str(wchar_t *str, size_t n)
 	}
 }
 
-static size_t read_line(wchar_t sep, wchar_t *str, size_t n, FILE *stream)
+static size_t read_line(wchar_t sep, struct ul_buffer *buf, FILE *stream)
 {
-	size_t r = 0;
-	while (r < n) {
-		wint_t c = fgetwc_or_err(stream);
-		if (c == WEOF)
-			break;
-		str[r++] = c;
-		if ((wchar_t) c == sep)
+	wint_t c;
+
+	ul_buffer_reset_data(buf);
+
+	while ((c = fgetwc_or_err(stream)) != WEOF) {
+		wchar_t wc = c;
+
+		if (ul_buffer_append_data(buf, (char *) &wc, sizeof(wc)) < 0)
+			err(EXIT_FAILURE, _("cannot allocate buffer"));
+		if (wc == sep)
 			break;
 	}
-	return r;
+
+	return ul_buffer_get_datasiz(buf) / sizeof(wchar_t);
 }
 
 static void write_line(wchar_t *str, size_t n, FILE *stream)
@@ -118,9 +122,10 @@ static void write_line(wchar_t *str, size_t n, FILE *stream)
 int main(int argc, char *argv[])
 {
 	char const *filename = "stdin";
-	wchar_t *buf;
+	struct ul_buffer buf = UL_INIT_BUFFER;
+	wchar_t *str;
 	wchar_t sep = L'\n';
-	size_t len, bufsiz = BUFSIZ;
+	size_t len;
 	FILE *fp = stdin;
 	int ch, rval = EXIT_SUCCESS;
 	uintmax_t line;
@@ -156,8 +161,6 @@ int main(int argc, char *argv[])
 	argc -= optind;
 	argv += optind;
 
-	buf = xreallocarray(NULL, bufsiz, sizeof(wchar_t));
-
 	do {
 		if (*argv) {
 			if ((fp = fopen(*argv, "r")) == NULL) {
@@ -171,19 +174,7 @@ int main(int argc, char *argv[])
 
 		line = 0;
 		while (!feof(fp)) {
-			len = read_line(sep, buf, bufsiz, fp);
-
-			/* This is my hack from setpwnam.c -janl */
-			while (len == bufsiz && buf[len - 1] != sep && !feof(fp)) {
-				/* Extend input buffer if it failed getting the whole line */
-				/* So now we double the buffer size */
-				bufsiz *= 2;
-
-				buf = xreallocarray(buf, bufsiz, sizeof(wchar_t));
-
-				/* And fill the rest of the buffer */
-				len += read_line(sep, &buf[len], bufsiz/2, fp);
-			}
+			len = read_line(sep, &buf, fp);
 			if (ferror(fp)) {
 				warn("%s: %ju", filename, line);
 				rval = EXIT_FAILURE;
@@ -192,14 +183,15 @@ int main(int argc, char *argv[])
 			if (len == 0)
 				continue;
 
-			reverse_str(buf, buf[len - 1] == sep ? len - 1 : len);
-			write_line(buf, len, stdout);
+			str = (wchar_t *) ul_buffer_get_data(&buf, NULL, NULL);
+			reverse_str(str, str[len - 1] == sep ? len - 1 : len);
+			write_line(str, len, stdout);
 			line++;
 		}
 		if (fp != stdin)
 			fclose(fp);
 	} while(*argv);
 
-	free(buf);
+	ul_buffer_free_data(&buf);
 	return rval;
 }
