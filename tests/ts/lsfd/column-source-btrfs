@@ -42,9 +42,10 @@ if ! mkfs.btrfs -q $IMG; then
     ts_skip "failed to make a btrfs image: $IMG"
 fi
 if ! mount $IMG $MNTPNT; then
+    rm -f $IMG
     ts_skip "failed to mount a btrfs image, $IMG to $MNTPNT"
 fi
-trap "umount $MNTPNT; rm -f $IMG" EXIT
+trap "umount $MNTPNT 2>/dev/null || true; rm -f $IMG" EXIT
 
 if ! touch $FILE; then
     ts_skip "failed to touch a file on a btrfs filesystem: $FILE"
@@ -69,6 +70,7 @@ if ! [[ "$MIN" =~ [0-9]+ ]]; then
 fi
 EXPECTED="btrfs:$MIN"
 
+ts_init_subtest "same-mntns"
 {
     coproc MKFDS { "$TS_HELPER_MKFDS" ro-regular-file $FD file=$FILE; }
     if read -u ${MKFDS[0]} PID; then
@@ -85,5 +87,41 @@ EXPECTED="btrfs:$MIN"
     fi
     wait "${MKFDS_PID}"
 } > "$TS_OUTPUT" 2>&1
+ts_finalize_subtest
+
+umount "$MNTPNT"
+
+ts_init_subtest "foreign-mntns"
+if [ ! -x "$TS_CMD_UNSHARE" ]; then
+    ts_skip "unshare not available"
+else
+    {
+	coproc FOREIGN {
+	    "$TS_CMD_UNSHARE" -m sh -c '
+		mount "$1" "$2" || exit 1
+		chmod 755 "$2" || exit 1
+		chmod 644 "$2/afile" || exit 1
+		cd "$2" || exit 1
+		stat -c %Ld ./afile || exit 1
+		exec "$3" --drop-privilege --dumpable=1 ro-regular-file "$4" file=./afile
+	    ' _ "$IMG" "$MNTPNT" "$TS_HELPER_MKFDS" "$FD"
+	}
+	if read -u ${FOREIGN[0]} FMIN && read -u ${FOREIGN[0]} FPID; then
+	    FEXPECTED="btrfs:$FMIN"
+	    EXPR='(PID == '"${FPID}"') and (FD == '"$FD"')'
+	    SOURCE=$("${TS_CMD_LSFD}" --_drop-privilege -n --raw -o SOURCE -Q "${EXPR}")
+	    echo "SOURCE": $?
+	    if [[ "$SOURCE" == "$FEXPECTED" ]]; then
+		echo "SOURCE == EXPECTED"
+	    else
+		echo "SOURCE: $SOURCE"
+		echo "EXPECTED: $FEXPECTED"
+	    fi
+	    echo DONE >&"${FOREIGN[1]}"
+	fi
+	wait "${FOREIGN_PID}"
+    } > "$TS_OUTPUT" 2>&1
+fi
+ts_finalize_subtest
 
 ts_finalize
