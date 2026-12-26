@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+
+TS_TOPDIR="${0%/*}/../.."
+TS_DESC="wipefs-locked"
+
+. "$TS_TOPDIR"/functions.sh
+ts_init "$*"
+
+ts_check_test_command "$TS_CMD_WIPEFS"
+ts_check_test_command "$TS_CMD_MKSWAP"
+ts_check_test_command "$TS_CMD_FLOCK"
+
+img="$(ts_image_init 50)"
+
+"$TS_CMD_MKSWAP" "$img" &>/dev/null
+
+# Lock the image in the background. wipefs --lock=nonblock must report
+# failure instead of exiting 0 without erasing anything.
+"$TS_CMD_FLOCK" "$img" sleep 3 &
+lockpid=$!
+for ((i = 0; i < 50; i++)); do
+	$TS_CMD_FLOCK -n "$img" true 2>/dev/null || break
+	sleep 0.1
+done
+
+if $TS_CMD_WIPEFS --all --lock=nonblock "$img" &>/dev/null; then
+	kill $lockpid 2>/dev/null
+	ts_die "wipefs succeeded on a locked device"
+fi
+wait $lockpid 2>/dev/null
+
+# Nothing must have been erased while locked.
+$TS_CMD_WIPEFS "$img" > "$TS_OUTDIR/out" 2>/dev/null
+[ -s "$TS_OUTDIR/out" ] && echo "OK" &> "$TS_OUTPUT" || exit 1
+
+ts_finalize
