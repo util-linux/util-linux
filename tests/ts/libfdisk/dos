@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-2.0-or-later
+
+TS_TOPDIR="${0%/*}/../.."
+TS_DESC="DOS partition entry validation"
+
+. "$TS_TOPDIR/functions.sh"
+ts_init "$*"
+
+ts_check_test_command "$TS_HELPER_LIBFDISK_DOS"
+ts_run "$TS_HELPER_LIBFDISK_DOS" >> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
+ts_finalize
