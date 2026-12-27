@@ -1,0 +1,227 @@
+#!/usr/bin/env bash
+
+# This file is part of util-linux.
+#
+# This file is free software; you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation; either version 2 of the License, or
+# (at your option) any later version.
+#
+# This file is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+
+TS_TOPDIR="${0%/*}/../.."
+TS_DESC="extra child"
+
+. "$TS_TOPDIR"/functions.sh
+ts_init "$*"
+
+ts_check_test_command "$TS_CMD_SCRIPT"
+ts_check_prog "timeout"
+ts_check_prog "wc"
+
+# script(1) runs --command by $SHELL
+export SHELL=/bin/sh
+
+# files used to synchronize the processes
+export SYNC="$TS_OUTDIR/${TS_TESTNAME}-sync"
+rm -f "$SYNC".*
+
+# script(1) does not finish on SIGTERM if it waits for a wrong process
+LIMIT="timeout -s KILL 30"
+
+# Also used by the extra children, they must not wait forever if script(1)
+# does not start the command.
+function wait_for_file {
+	local i
+
+	for i in {1..200}; do
+		[ -s "$1" ] && return 0
+		sleep 0.1
+	done
+	echo "missing ${1##*.} file" >&2
+	return 1
+}
+export -f wait_for_file
+
+# usage: with_extra_child <extra child command> <command> [<args> ...]
+#
+# A background job stays a child of the process if the shell replaces itself
+# by exec, so the <command> starts with a child it knows nothing about.
+function with_extra_child {
+	$LIMIT bash -c '
+		bash -c "$1" >/dev/null &
+		echo $! > "$SYNC.extra"
+		echo $$ > "$SYNC.script"
+		shift
+		exec "$@"' bash "$@" </dev/null 2>> "$TS_ERRLOG"
+}
+
+# The PID may be already used by another process, so check the environment. It
+# is empty for a moment when the process calls exec.
+function kill_extra_child {
+	local i pid
+
+	[ -s "$SYNC.extra" ] || return 1
+	pid=$(<"$SYNC.extra")
+
+	for i in {1..20}; do
+		grep -q "^State:[[:space:]]*[RSD]" "/proc/$pid/status" 2>/dev/null \
+			|| return 1
+		if tr '\0' '\n' 2>/dev/null < "/proc/$pid/environ" \
+				| grep -qxF "SYNC=$SYNC"; then
+			kill "$pid"
+			return
+		fi
+		sleep 0.1
+	done
+	return 1
+}
+
+function check_extra_child_running {
+	if kill_extra_child; then
+		echo "extra child: running" >> "$TS_OUTPUT"
+	else
+		echo "extra child: not running" >> "$TS_OUTPUT"
+	fi
+}
+
+# usage: wait_for_state <pid> <state>
+function wait_for_state {
+	local i
+
+	for i in {1..200}; do
+		grep -q "^State:[[:space:]]*$2" "/proc/$1/status" 2>/dev/null && return 0
+		sleep 0.1
+	done
+	echo "process did not reach state $2" >> "$TS_OUTPUT"
+	return 1
+}
+
+
+ts_init_subtest "none"
+$LIMIT $TS_CMD_SCRIPT -q -e -c 'exit 42' /dev/null \
+	</dev/null >> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
+echo "exit: $?" >> "$TS_OUTPUT"
+$LIMIT $TS_CMD_SCRIPT -q -e -c 'kill -TERM $$' /dev/null \
+	</dev/null >> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
+echo "signal: $?" >> "$TS_OUTPUT"
+ts_finalize_subtest
+
+
+ts_init_subtest "outlives-command"
+with_extra_child 'exec sleep 60' \
+	$TS_CMD_SCRIPT -q -e -c 'exit 42' /dev/null >> "$TS_OUTPUT"
+echo "exit: $?" >> "$TS_OUTPUT"
+check_extra_child_running
+with_extra_child 'exec sleep 60' \
+	$TS_CMD_SCRIPT -q -e -c 'kill -TERM $$' /dev/null >> "$TS_OUTPUT"
+echo "signal: $?" >> "$TS_OUTPUT"
+check_extra_child_running
+ts_finalize_subtest
+
+
+# The session has to work after the extra child is gone. The extra child waits
+# for the command to be sure that script(1) is already running, and the command
+# does not finish until its output has been seen on the other side of script(1).
+ts_init_subtest "exits-first"
+with_extra_child 'wait_for_file "$SYNC.started"; exit 3' \
+	$TS_CMD_SCRIPT -q -e -c '
+		extra=$(cat "$SYNC.extra")
+		echo > "$SYNC.started"
+		while grep -q "^State:[[:space:]]*[RSD]" "/proc/$extra/status"; do
+			sleep 0.1
+		done 2>/dev/null
+		sleep 0.5
+		echo ready
+		until [ -s "$SYNC.seen" ]; do sleep 0.1; done
+		exit 42' /dev/null \
+	| while read -r line; do
+		echo "output: ${line%$'\r'}" >> "$TS_OUTPUT"
+		echo > "$SYNC.seen"
+	done
+echo "exit: ${PIPESTATUS[0]}" >> "$TS_OUTPUT"
+kill_extra_child
+ts_finalize_subtest
+
+
+# Both children exit while script(1) is stopped, so it gets only one SIGCHLD
+# for both of them. The signal describes the child which exited first.
+function exit_while_stopped {
+	local script
+
+	wait_for_file "$SYNC.command" 2>> "$TS_ERRLOG" || return
+	script=$(<"$SYNC.script")
+
+	kill -STOP "$script"
+	wait_for_state "$script" T || return
+	echo > "$SYNC.exit-$1"
+	wait_for_state "$(<"$SYNC.$1")" Z || return
+	echo > "$SYNC.exit-$2"
+	wait_for_state "$(<"$SYNC.$2")" Z || return
+	kill -CONT "$script"
+}
+
+function check_one_signal {
+	local pid
+
+	rm -f "$SYNC".*
+	with_extra_child 'wait_for_file "$SYNC.exit-extra"; exit 3' \
+		$TS_CMD_SCRIPT -q -e -c '
+			echo $$ > "$SYNC.command"
+			until [ -s "$SYNC.exit-command" ]; do sleep 0.1; done
+			exit 42' /dev/null >> "$TS_OUTPUT" &
+	pid=$!
+
+	exit_while_stopped "$1" "$2"
+	wait $pid
+	echo "$1 first: $?" >> "$TS_OUTPUT"
+	kill_extra_child
+}
+
+ts_init_subtest "one-signal"
+check_one_signal command extra
+check_one_signal extra command
+ts_finalize_subtest
+
+
+# script(1) terminates the command and waits for it out of the main loop. The
+# command reads the end of stdin first, script(1) has nothing to write then and
+# only the output is processed.
+ts_init_subtest "output-limit"
+with_extra_child 'exec sleep 60' \
+	$TS_CMD_SCRIPT -o 5 -c 'cat; echo 1234567890; sleep 60' /dev/null > "$SYNC.stdout"
+echo "exit: $?" >> "$TS_OUTPUT"
+grep -o "max output files size 5 exceeded" "$SYNC.stdout" >> "$TS_OUTPUT"
+check_extra_child_running
+ts_finalize_subtest
+
+
+# https://github.com/util-linux/util-linux/issues/2562
+ts_init_subtest "process-substitution"
+$LIMIT bash -c '"$1" -c "echo test" >(wc)' bash "$TS_CMD_SCRIPT" \
+	</dev/null >/dev/null 2>> "$TS_ERRLOG"
+echo "exit: $?" >> "$TS_OUTPUT"
+ts_finalize_subtest
+
+
+# The first "cat" is for the end of stdin, the second for the end of the log.
+ts_init_subtest "scriptlive"
+ts_check_test_command "$TS_CMD_SCRIPTLIVE"
+if [ -z "$TS_SUBSKIPPED$TS_SUBFAILED" ]; then
+	printf 'Script started\nhello\n' > "$SYNC.log-in"
+	echo "0.1 6" > "$SYNC.log-timing"
+	with_extra_child 'exec sleep 60' \
+		$TS_CMD_SCRIPTLIVE --command 'cat; cat' \
+			--log-in "$SYNC.log-in" \
+			--log-timing "$SYNC.log-timing" > "$SYNC.log-out"
+	echo "exit: $?" >> "$TS_OUTPUT"
+	grep -q "hello" "$SYNC.log-out" && echo "input: replayed" >> "$TS_OUTPUT"
+	check_extra_child_running
+fi
+ts_finalize_subtest
+
+rm -f "$SYNC".*
+ts_finalize
