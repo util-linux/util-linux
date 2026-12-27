@@ -3418,20 +3418,26 @@ static void *make_timerfd(const struct factory *factory, struct fdesc fdescs[],
 	return NULL;
 }
 
-static void *make_signalfd(const struct factory *factory _U_, struct fdesc fdescs[],
-			   int argc _U_, char ** argv _U_)
+static void *make_signalfd(const struct factory *factory, struct fdesc fdescs[],
+			   int argc, char **argv)
 {
+	struct arg empty_mask = decode_arg("empty-mask", factory->params, argc, argv);
+	bool bEmpty_mask = ARG_BOOLEAN(empty_mask);
 	sigset_t mask;
 	int numsig = 42;
 
+	free_arg(&empty_mask);
+
 	if (sigemptyset(&mask) < 0)
 		err(EXIT_FAILURE, "failed in sigemptyset()");
-	if (sigaddset(&mask, SIGFPE) < 0)
-		err(EXIT_FAILURE, "failed in sigaddset(FPE)");
-	if (sigaddset(&mask, SIGUSR1) < 0)
-		err(EXIT_FAILURE, "failed in sigaddset(USR1)");
-	if (sigaddset(&mask, numsig) < 0)
-		err(EXIT_FAILURE, "failed in sigaddset(%d)", numsig);
+	if (!bEmpty_mask) {
+		if (sigaddset(&mask, SIGFPE) < 0)
+			err(EXIT_FAILURE, "failed in sigaddset(FPE)");
+		if (sigaddset(&mask, SIGUSR1) < 0)
+			err(EXIT_FAILURE, "failed in sigaddset(USR1)");
+		if (sigaddset(&mask, numsig) < 0)
+			err(EXIT_FAILURE, "failed in sigaddset(%d)", numsig);
+	}
 
 	int sfd= signalfd(-1, &mask, 0);
 	if (sfd < 0)
@@ -5279,6 +5285,12 @@ static const struct factory factories[] = {
 		.EX_N = 0,
 		.make = make_signalfd,
 		.params = (struct parameter []) {
+			{
+				.name = "empty-mask",
+				.type = PTYPE_BOOLEAN,
+				.desc = "use an empty signal mask",
+				.defv.boolean = false,
+			},
 			PARAM_END
 		}
 	},
