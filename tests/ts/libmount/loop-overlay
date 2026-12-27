@@ -41,11 +41,23 @@ dd if="$IMG" of="$IMG" oflag=append bs=1024k count=5 conv=notrunc &>/dev/null
 [ -d "$TS_MOUNTPOINT-1" ] || mkdir -p $TS_MOUNTPOINT-1
 [ -d "$TS_MOUNTPOINT-2" ] || mkdir -p $TS_MOUNTPOINT-2
 
+# The loop device is still busy after umount if something else, for example
+# udev, has it open.
+function wait_for_loop_release {
+	local i
+
+	for i in {1..100}; do
+		[ -z "$($TS_CMD_LOSETUP --associated "$IMG")" ] && return
+		sleep 0.1
+	done
+}
+
 echo "second should fail" >>"$TS_OUTPUT"
 $TS_CMD_MOUNT -oloop "$IMG" "$TS_MOUNTPOINT-1" >> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
 $TS_CMD_MOUNT -oloop,offset=$OFFSET "$IMG" "$TS_MOUNTPOINT-2" 2>&1 \
        | sed 's/:.*:/: <target>/; s/for .*/for <source>/' >> "$TS_OUTPUT"
 $TS_CMD_UMOUNT "$TS_MOUNTPOINT-1" >> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
+wait_for_loop_release
 
 echo "should succeed" >>"$TS_OUTPUT"
 $TS_CMD_MOUNT -oloop,sizelimit=$OFFSET "$IMG" "$TS_MOUNTPOINT-1" >> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
