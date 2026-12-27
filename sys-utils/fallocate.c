@@ -343,13 +343,11 @@ static void dig_holes(int fd, off_t file_off, off_t len)
 		}
 		if (hole_sz) {
 			off_t alloc_sz = hole_sz;
-			if (off >= end)
+			/* At EOF free the partial last block too, the file size
+			 * stays the same with FALLOC_FL_KEEP_SIZE. Elsewhere the
+			 * extra block can hit data behind a small hole. */
+			if (off == st.st_size)
 				alloc_sz += st.st_blksize;		/* meet block boundary */
-			/* Never punch behind the requested range. Overrun past
-			 * EOF is harmless, we use FALLOC_FL_KEEP_SIZE. */
-			if (file_end && file_end < st.st_size
-			    && hole_start + alloc_sz > file_end)
-				alloc_sz = file_end - hole_start;
 			if (!report)
 				xfallocate(fd, FALLOC_FL_PUNCH_HOLE|FALLOC_FL_KEEP_SIZE,
 						hole_start, alloc_sz);

@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+
+# This file is part of util-linux.
+#
+# This file is free software; you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation; either version 2 of the License, or
+# (at your option) any later version.
+#
+# This file is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+
+TS_TOPDIR="${0%/*}/../.."
+TS_DESC="dig-holes"
+
+. "$TS_TOPDIR"/functions.sh
+ts_init "$*"
+
+ts_check_test_command "$TS_CMD_FALLOCATE"
+ts_check_test_command "$TS_CMD_MOUNT"
+ts_check_test_command "$TS_CMD_UMOUNT"
+
+ts_skip_nonroot
+ts_check_losetup
+ts_check_prog "mkfs.xfs"
+
+# XFS with 1K blocks, st_blksize is the page size there. So a hole in the
+# file can be smaller than st_blksize.
+ts_device_init 320
+mkfs.xfs -q -b size=1024 "$TS_LODEV" &> /dev/null || ts_skip "mkfs.xfs failed"
+mkdir -p "$TS_MOUNTPOINT"
+ts_mount "xfs" -t xfs "$TS_LODEV" "$TS_MOUNTPOINT" || ts_die "Cannot mount $TS_LODEV"
+
+IMAGE="$TS_MOUNTPOINT/image"
+
+# zeros, a hole of one block, data - the data must stay intact
+{
+	dd if=/dev/zero bs=65K count=1 2>/dev/null
+	dd if=/dev/zero bs=64K count=1 2>/dev/null | tr '\000' 'A'
+} > "$IMAGE"
+{
+	"$TS_CMD_FALLOCATE" --punch-hole --offset 64KiB --length 1KiB "$IMAGE"
+	"$TS_CMD_FALLOCATE" --dig-holes "$IMAGE"
+	"$TS_CMD_FALLOCATE" --report-holes "$IMAGE" | grep '^data holes'
+	tr -cd 'A' < "$IMAGE" | wc -c
+} >> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
+
+# zeros in the partial last block - the block has to be freed
+{
+	dd if=/dev/zero bs=64K count=1 2>/dev/null | tr '\000' 'A'
+	dd if=/dev/zero bs=100 count=1 2>/dev/null
+} > "$IMAGE"
+{
+	"$TS_CMD_FALLOCATE" --dig-holes "$IMAGE"
+	"$TS_CMD_FALLOCATE" --report-holes "$IMAGE" | grep '^data holes'
+} >> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
+
+ts_finalize
