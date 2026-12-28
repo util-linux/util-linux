@@ -46,7 +46,8 @@ struct anon_ops {
 	const char *class;
 	bool (*probe)(const char *);
 	char * (*get_name)(struct unkn *);
-	/* Return true is handled the column. */
+	/* Return true if the column is handled. Leaving *str NULL means
+	 * there is no value for the column; the cell stays empty. */
 	bool (*fill_column)(struct proc *,
 			    struct unkn *,
 			    struct libscols_line *,
@@ -117,7 +118,8 @@ static bool unkn_fill_column(struct proc *proc,
 	default:
 		if (unkn->anon_ops && unkn->anon_ops->fill_column) {
 			if (unkn->anon_ops->fill_column(proc, unkn, ln,
-							column_id, column_index, &str))
+							column_id, column_index, &str)
+			    && str)
 				break;
 		}
 		return false;
@@ -1321,22 +1323,28 @@ static const struct anon_ops anon_bpf_map_ops = {
 /*
  * bpf-link
  */
-static const char *const bpf_link_type_table[] = {
-	[0]  = "unspec",		/* BPF_LINK_TYPE_UNSPEC */
-	[1]  = "raw_tracepoint",	/* BPF_LINK_TYPE_RAW_TRACEPOINT */
-	[2]  = "tracing",		/* BPF_LINK_TYPE_TRACING */
-	[3]  = "cgroup",		/* BPF_LINK_TYPE_CGROUP */
-	[4]  = "iter",			/* BPF_LINK_TYPE_ITER */
-	[5]  = "netns",			/* BPF_LINK_TYPE_NETNS */
-	[6]  = "xdp",			/* BPF_LINK_TYPE_XDP */
-	[7]  = "perf_event",		/* BPF_LINK_TYPE_PERF_EVENT */
-	[8]  = "kprobe_multi",		/* BPF_LINK_TYPE_KPROBE_MULTI */
-	[9]  = "struct_ops",		/* BPF_LINK_TYPE_STRUCT_OPS */
-	[10] = "netfilter",		/* BPF_LINK_TYPE_NETFILTER */
-	[11] = "tcx",			/* BPF_LINK_TYPE_TCX */
-	[12] = "uprobe_multi",		/* BPF_LINK_TYPE_UPROBE_MULTI */
-	[13] = "netkit",		/* BPF_LINK_TYPE_NETKIT */
-	[14] = "sockmap",		/* BPF_LINK_TYPE_SOCKMAP */
+static const struct {
+	const char *name;	/* "link_type" in fdinfo */
+	int id;			/* enum bpf_link_type */
+} bpf_link_type_table[] = {
+	{ "unspec", 0 },		/* BPF_LINK_TYPE_UNSPEC */
+	{ "raw_tracepoint", 1 },	/* BPF_LINK_TYPE_RAW_TRACEPOINT */
+	{ "tracing", 2 },		/* BPF_LINK_TYPE_TRACING */
+	{ "cgroup", 3 },		/* BPF_LINK_TYPE_CGROUP */
+	{ "iter", 4 },			/* BPF_LINK_TYPE_ITER */
+	{ "netns", 5 },			/* BPF_LINK_TYPE_NETNS */
+	{ "xdp", 6 },			/* BPF_LINK_TYPE_XDP */
+	{ "perf", 7 },			/* BPF_LINK_TYPE_PERF_EVENT */
+	{ "kprobe_multi", 8 },		/* BPF_LINK_TYPE_KPROBE_MULTI */
+	{ "kretprobe_multi", 8 },	/* BPF_LINK_TYPE_KPROBE_MULTI */
+	{ "struct_ops", 9 },		/* BPF_LINK_TYPE_STRUCT_OPS */
+	{ "netfilter", 10 },		/* BPF_LINK_TYPE_NETFILTER */
+	{ "tcx", 11 },			/* BPF_LINK_TYPE_TCX */
+	{ "uprobe_multi", 12 },		/* BPF_LINK_TYPE_UPROBE_MULTI */
+	{ "uretprobe_multi", 12 },	/* BPF_LINK_TYPE_UPROBE_MULTI */
+	{ "netkit", 13 },		/* BPF_LINK_TYPE_NETKIT */
+	{ "sockmap", 14 },		/* BPF_LINK_TYPE_SOCKMAP */
+	{ "tracing_multi", 15 },	/* BPF_LINK_TYPE_TRACING_MULTI */
 };
 
 struct anon_bpf_link_data {
@@ -1353,9 +1361,8 @@ static bool anon_bpf_link_probe(const char *str)
 static int anon_bpf_link_type_name_to_id(const char *name)
 {
 	for (size_t i = 0; i < ARRAY_SIZE(bpf_link_type_table); i++)
-		if (bpf_link_type_table[i]
-		    && strcmp(bpf_link_type_table[i], name) == 0)
-			return (int)i;
+		if (strcmp(bpf_link_type_table[i].name, name) == 0)
+			return bpf_link_type_table[i].id;
 	return -1;
 }
 
