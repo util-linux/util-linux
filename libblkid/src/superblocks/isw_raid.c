@@ -31,6 +31,7 @@ static int probe_iswraid(blkid_probe pr,
 	uint64_t off;
 	unsigned int sector_size;
 	struct isw_metadata *isw;
+	const size_t magic_len = sizeof(ISW_SIGNATURE) - 1;
 
 	if (!S_ISREG(pr->mode) && !blkid_probe_is_wholedisk(pr))
 		return 1;
@@ -43,11 +44,12 @@ static int probe_iswraid(blkid_probe pr,
 	if (!isw)
 		return errno ? -errno : 1;
 
-	if (memcmp(isw->sig, ISW_SIGNATURE, sizeof(ISW_SIGNATURE)-1) != 0)
+	if (memcmp(isw->sig, ISW_SIGNATURE, magic_len) != 0)
 		return 1;
 
-	if (blkid_probe_sprintf_version(pr, "%6s",
-			&isw->sig[sizeof(ISW_SIGNATURE)-1]) != 0)
+	if (blkid_probe_sprintf_version(pr, "%6.*s",
+			(int) (sizeof(isw->sig) - magic_len),
+			(const char *) isw->sig + magic_len) != 0)
 		return 1;
 	if (blkid_probe_set_magic(pr, off, sizeof(isw->sig),
 				(unsigned char *) isw->sig))
