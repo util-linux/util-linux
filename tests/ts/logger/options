@@ -31,6 +31,8 @@ echo {a..c}{1..5}	 > $TS_OUTDIR/input_empty_line
 echo ""			>> $TS_OUTDIR/input_empty_line
 echo {5..1}{c..1}	>> $TS_OUTDIR/input_empty_line
 echo "<66>" prio_prefix	 > $TS_OUTDIR/input_prio_prefix
+echo "<3>long line in two parts" > $TS_OUTDIR/input_prio_default
+echo "no prefix"	>> $TS_OUTDIR/input_prio_default
 
 # bash 4 might not be available, use go-around hash
 tests_array=(
@@ -43,6 +45,7 @@ tests_array=(
 	"input_file_empty_line:-f $TS_OUTDIR/input_empty_line"
 	"input_file_skip_empty:--file $TS_OUTDIR/input_empty_line -e"
 	"input_file_prio_prefix:--file $TS_OUTDIR/input_prio_prefix --skip-empty --prio-prefix"
+	"input_file_prio_default:--file $TS_OUTDIR/input_prio_default --size 12 -p local1.info --prio-prefix"
 )
 
 export TZ="GMT"

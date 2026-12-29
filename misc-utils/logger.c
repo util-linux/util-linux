@@ -1055,8 +1055,10 @@ static void logger_stdin(struct logger_ctl *ctl)
 			write_output(ctl, buf);
 		}
 
-		if (c == '\n')	/* discard line terminator */
+		if (c == '\n') {	/* discard line terminator */
 			c = getchar();
+			ctl->pri = default_priority;
+		}
 	}
 
 	free(buf);
