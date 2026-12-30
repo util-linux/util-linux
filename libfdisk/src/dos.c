@@ -2399,6 +2399,83 @@ static int has_logical(struct fdisk_context *cxt)
 	return 0;
 }
 
+/*
+ * Checks if the new area of the logical partition @n contains EBR of another
+ * logical partition. The EBRs which are already within the current area of the
+ * partition are ignored to make it possible to reduce such a partition.
+ */
+static int is_foreign_ebr_in_area(struct fdisk_context *cxt, size_t n,
+				  fdisk_sector_t start, fdisk_sector_t end)
+{
+	struct pte *pe = self_pte(cxt, n);
+	size_t i;
+
+	assert(pe);
+
+	for (i = 4; i < cxt->label->nparts_max; i++) {
+		struct pte *x = self_pte(cxt, i);
+
+		assert(x);
+		if (i == n || x->offset < start || x->offset > end)
+			continue;
+		if (x->offset >= get_abs_partition_start(pe) &&
+		    x->offset <= get_abs_partition_end(pe))
+			continue;
+
+		DBG(LABEL, ul_debug("DOS: EBR %zu [offset=%ju] in the new area of %zu",
+				i, (uintmax_t) x->offset, n));
+		return 1;
+	}
+	return 0;
+}
+
+/*
+ * Moves EBR of the logical partition @n in front of the new partition @start.
+ *
+ * The start of the data is stored as an unsigned offset relative to the EBR, so
+ * the EBR always has to be in front of the data. The EBR of the first logical
+ * partition is always the first sector of the extended partition.
+ */
+static int move_ebr(struct fdisk_context *cxt, size_t n, fdisk_sector_t start)
+{
+	struct fdisk_dos_label *l = self_label(cxt);
+	struct pte *pe = self_pte(cxt, n);
+	fdisk_sector_t last = l->ext_offset, offset;
+	size_t i;
+
+	assert(pe);
+
+	/* the last used sector in front of @start */
+	for (i = 4; i < cxt->label->nparts_max; i++) {
+		struct pte *x = self_pte(cxt, i);
+		fdisk_sector_t end;
+
+		assert(x);
+		if (i == n)
+			continue;
+		if (x->offset < start)
+			last = max(last, x->offset);
+
+		end = get_abs_partition_end(x);
+		if (end < start)
+			last = max(last, end);
+	}
+
+	if (n < 5 || start <= last + 1)
+		return -ERANGE;
+
+	/* use the same distance as for a new partition, if possible */
+	offset = last + 1;
+	if (start - offset > cxt->first_lba)
+		offset = start - cxt->first_lba;
+
+	DBG(LABEL, ul_debug("DOS: moving EBR %zu: %ju -> %ju", n,
+				(uintmax_t) pe->offset, (uintmax_t) offset));
+
+	pe->offset = offset;
+	return 0;
+}
+
 static int dos_set_partition(struct fdisk_context *cxt, size_t n,
 			     struct fdisk_partition *pa)
 {
@@ -2454,6 +2531,8 @@ static int dos_set_partition(struct fdisk_context *cxt, size_t n,
 		size = pa->size;
 
 	if (!FDISK_IS_UNDEF(start) || !FDISK_IS_UNDEF(size)) {
+		fdisk_sector_t end;
+
 		DBG(LABEL, ul_debug("DOS: resize partition"));
 
 		if (FDISK_IS_UNDEF(start))
@@ -2461,7 +2540,24 @@ static int dos_set_partition(struct fdisk_context *cxt, size_t n,
 		if (FDISK_IS_UNDEF(size))
 			size = dos_partition_get_size(p);
 
-		set_partition(cxt, n, 0, start, fdisk_area_end(start, size),
+		end = fdisk_area_end(start, size);
+
+		if (n >= 4 && is_foreign_ebr_in_area(cxt, n, start, end)) {
+			fdisk_warnx(cxt, _("Failed to resize partition #%zu."), n + 1);
+			return -ERANGE;
+		}
+
+		if (n >= 4 && start <= pe->offset) {
+			if (move_ebr(cxt, n, start) != 0) {
+				fdisk_warnx(cxt, _("Failed to resize partition #%zu."), n + 1);
+				return -ERANGE;
+			}
+			/* update link to the moved EBR */
+			set_partition(cxt, n - 1, 1, pe->offset, end,
+				MBR_DOS_EXTENDED_PARTITION, 0);
+		}
+
+		set_partition(cxt, n, 0, start, end,
 				pa->type  ? pa->type->code : p->sys_ind,
 				FDISK_IS_UNDEF(pa->boot) ?
 					p->boot_ind == ACTIVE_FLAG :

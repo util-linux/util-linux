@@ -1,0 +1,102 @@
+#!/usr/bin/env bash
+
+#
+# This file is part of util-linux.
+#
+# This file is free software; you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation; either version 2 of the License, or
+# (at your option) any later version.
+#
+# This file is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+
+
+TS_TOPDIR="${0%/*}/../.."
+TS_DESC="move logical partition"
+
+. "$TS_TOPDIR"/functions.sh
+ts_init "$*"
+
+ts_check_test_command "$TS_CMD_SFDISK"
+
+# The EBR of the partitions #6 and #7 is 2048 sectors in front of the data, so
+# the free space in front of the partitions ends before the EBR.
+LAYOUT="label: dos
+label-id: 0x12345678
+unit: sectors
+2048,100000,E
+4096,2048,L
+30720,2048,L
+61440,2048,L"
+
+# Usage: move_logical <partno> <sfdisk-input> [<partno> <sfdisk-input>]
+function move_logical {
+	local img start
+
+	img=$(ts_image_init 60)
+	echo "$LAYOUT" | $TS_CMD_SFDISK "$img" &> /dev/null
+
+	# mark the first and the last sector of all logical partitions
+	for start in 4096 30720 61440; do
+		echo "begin $start" | dd of="$img" bs=512 seek=$start conv=notrunc &> /dev/null
+		echo "end $start" | dd of="$img" bs=512 seek=$((start + 2047)) conv=notrunc &> /dev/null
+	done
+
+	while [ $# -gt 0 ]; do
+		echo "$2" | $TS_CMD_SFDISK --quiet --no-reread --no-tell-kernel --move-data \
+			-N"$1" "$img" >> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
+		shift 2
+	done
+	$TS_CMD_SFDISK --verify "$img" >> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
+	$TS_CMD_SFDISK --dump "$img" >> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
+
+	for start in $($TS_CMD_SFDISK --dump "$img" | sed -n 's/.*img[567] : start= *\([0-9]*\).*/\1/p'); do
+		dd if="$img" bs=512 skip=$start count=1 2> /dev/null | tr -d '\0' >> "$TS_OUTPUT"
+		dd if="$img" bs=512 skip=$((start + 2047)) count=1 2> /dev/null | tr -d '\0' >> "$TS_OUTPUT"
+	done
+	ts_fdisk_clean "$img"
+}
+
+ts_init_subtest "down-last"
+move_logical 7 "-10000,"
+ts_finalize_subtest
+
+ts_init_subtest "down-middle"
+move_logical 6 "-10000,"
+ts_finalize_subtest
+
+# use all the free space, the EBR has to be behind the previous partition
+ts_init_subtest "down-first-possible"
+move_logical 7 "+,"
+ts_finalize_subtest
+
+# the new location is in front of the previous logical partition
+ts_init_subtest "down-unsorted"
+move_logical 7 "10240,"
+ts_finalize_subtest
+
+# the EBR of the first logical partition does not move
+ts_init_subtest "first"
+move_logical 5 "+4096,"
+ts_finalize_subtest
+
+# The EBR of the partition #6 stays at 28672 when the partition moves up, so
+# the sector is not usable for another partition.
+ts_init_subtest "foreign-ebr-down"
+move_logical 6 "80000," 7 "28000,"
+ts_finalize_subtest
+
+ts_init_subtest "foreign-ebr-up"
+move_logical 6 "80000," 5 "28000,"
+ts_finalize_subtest
+
+# no space for the EBR of the partition #7 behind the EBR of the partition #6
+ts_init_subtest "no-space-for-ebr"
+move_logical 6 "80000," 7 "28673,"
+ts_finalize_subtest
+
+ts_finalize

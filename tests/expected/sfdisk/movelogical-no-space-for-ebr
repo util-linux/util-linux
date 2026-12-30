@@ -1,0 +1,19 @@
+<removed>:
+No errors detected.
+Remaining 116732 unallocated 512-byte sectors.
+label: dos
+label-id: 0x12345678
+device: <removed>
+unit: sectors
+sector-size: 512
+
+<removed>1 : start=        2048, size=      100000, type=5
+<removed>5 : start=        4096, size=        2048, type=83
+<removed>6 : start=       80000, size=        2048, type=83
+<removed>7 : start=       61440, size=        2048, type=83
+begin 4096
+end 4096
+begin 30720
+end 30720
+begin 61440
+end 61440
