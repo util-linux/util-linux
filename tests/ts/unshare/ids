@@ -29,6 +29,12 @@ for opt in setuid setgid; do
 	echo "$opt ret=$?" >> "$TS_OUTPUT"
 done
 
+# (uid_t) -1 and (gid_t) -1 mean "owner not specified" internally.
+for owner in -1:-1 1000:-1 4294967296:1000; do
+	"$TS_CMD_UNSHARE" --owner=$owner echo "executed" >> "$TS_OUTPUT" 2>&1
+	echo "owner=$owner ret=$?" >> "$TS_OUTPUT"
+done
+
 # the strerror() text depends on libc
 sed -i "s/\(: '[^']*'\): .*/\1/" "$TS_OUTPUT"
 

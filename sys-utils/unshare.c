@@ -881,6 +881,7 @@ int main(int argc, char *argv[])
 	int setgrpcmd = SETGROUPS_NONE;
 	int unshare_flags = 0;
 	int c, forkit = 0, forward_signals = 0;
+	char *sep;
 	uid_t mapuser = -1, owneruser = -1;
 	gid_t mapgroup = -1, ownergroup = -1;
 	struct map_range *usermap = NULL;
@@ -1030,9 +1031,15 @@ int main(int argc, char *argv[])
 			break;
 		case OPT_OWNER:
 			unshare_flags |= CLONE_NEWUSER;
-			if (sscanf(optarg, "%u:%u%n", &owneruser, &ownergroup,
-					&c) < 2 || optarg[c])
+			sep = strchr(optarg, ':');
+			if (!sep)
 				errx(EXIT_FAILURE, _("failed to parse owner"));
+			*sep++ = '\0';
+			/* -1 is used for "owner not specified" */
+			owneruser = str2unum_or_err(optarg, 10,
+					_("failed to parse owner"), UINT32_MAX - 1);
+			ownergroup = str2unum_or_err(sep, 10,
+					_("failed to parse owner"), UINT32_MAX - 1);
 			break;
 		case OPT_SETGROUPS:
 			setgrpcmd = setgroups_str2id(optarg);

@@ -2,3 +2,9 @@ unshare: failed to parse uid: '4294967296'
 setuid ret=1
 unshare: failed to parse gid: '4294967296'
 setgid ret=1
+unshare: failed to parse owner: '-1'
+owner=-1:-1 ret=1
+unshare: failed to parse owner: '-1'
+owner=1000:-1 ret=1
+unshare: failed to parse owner: '4294967296'
+owner=4294967296:1000 ret=1
