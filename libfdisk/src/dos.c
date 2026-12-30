@@ -2399,6 +2399,36 @@ static int has_logical(struct fdisk_context *cxt)
 	return 0;
 }
 
+/*
+ * Checks if the new area of the logical partition @n contains EBR of another
+ * logical partition. The EBRs which are already within the current area of the
+ * partition are ignored to make it possible to reduce such a partition.
+ */
+static int is_foreign_ebr_in_area(struct fdisk_context *cxt, size_t n,
+				  fdisk_sector_t start, fdisk_sector_t end)
+{
+	struct pte *pe = self_pte(cxt, n);
+	size_t i;
+
+	assert(pe);
+
+	for (i = 4; i < cxt->label->nparts_max; i++) {
+		struct pte *x = self_pte(cxt, i);
+
+		assert(x);
+		if (i == n || x->offset < start || x->offset > end)
+			continue;
+		if (x->offset >= get_abs_partition_start(pe) &&
+		    x->offset <= get_abs_partition_end(pe))
+			continue;
+
+		DBG(LABEL, ul_debug("DOS: EBR %zu [offset=%ju] in the new area of %zu",
+				i, (uintmax_t) x->offset, n));
+		return 1;
+	}
+	return 0;
+}
+
 static int dos_set_partition(struct fdisk_context *cxt, size_t n,
 			     struct fdisk_partition *pa)
 {
@@ -2454,6 +2484,8 @@ static int dos_set_partition(struct fdisk_context *cxt, size_t n,
 		size = pa->size;
 
 	if (!FDISK_IS_UNDEF(start) || !FDISK_IS_UNDEF(size)) {
+		fdisk_sector_t end;
+
 		DBG(LABEL, ul_debug("DOS: resize partition"));
 
 		if (FDISK_IS_UNDEF(start))
@@ -2461,7 +2493,14 @@ static int dos_set_partition(struct fdisk_context *cxt, size_t n,
 		if (FDISK_IS_UNDEF(size))
 			size = dos_partition_get_size(p);
 
-		set_partition(cxt, n, 0, start, fdisk_area_end(start, size),
+		end = fdisk_area_end(start, size);
+
+		if (n >= 4 && is_foreign_ebr_in_area(cxt, n, start, end)) {
+			fdisk_warnx(cxt, _("Failed to resize partition #%zu."), n + 1);
+			return -ERANGE;
+		}
+
+		set_partition(cxt, n, 0, start, end,
 				pa->type  ? pa->type->code : p->sys_ind,
 				FDISK_IS_UNDEF(pa->boot) ?
 					p->boot_ind == ACTIVE_FLAG :
