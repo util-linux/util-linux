@@ -1059,11 +1059,11 @@ int main(int argc, char *argv[])
 			forward_signals = 1;
 			break;
 		case 'S':
-			uid = strtoul_or_err(optarg, _("failed to parse uid"));
+			uid = strtou32_or_err(optarg, _("failed to parse uid"));
 			force_uid = 1;
 			break;
 		case 'G':
-			gid = strtoul_or_err(optarg, _("failed to parse gid"));
+			gid = strtou32_or_err(optarg, _("failed to parse gid"));
 			force_gid = 1;
 			break;
 		case 'R':

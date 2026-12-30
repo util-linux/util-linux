@@ -733,14 +733,14 @@ int main(int argc, char *argv[])
 			if (strcmp(optarg, "follow") == 0)
 				do_uid = true;
 			else
-				uid = strtoul_or_err(optarg, _("failed to parse uid"));
+				uid = strtou32_or_err(optarg, _("failed to parse uid"));
 			force_uid = true;
 			break;
 		case 'G':
 			if (strcmp(optarg, "follow") == 0)
 				do_gid = true;
 			else
-				gid = strtoul_or_err(optarg, _("failed to parse gid"));
+				gid = strtou32_or_err(optarg, _("failed to parse gid"));
 			force_gid = true;
 			break;
 		case 'F':
