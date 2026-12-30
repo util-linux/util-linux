@@ -743,12 +743,12 @@ static void do_apparmor_profile(const char *label)
 		    _("write failed: %s"), path);
 }
 
-static void do_seccomp_filter(const char *file)
+static void load_seccomp_filter(const char *file, struct sock_fprog *prog)
 {
 	int fd;
 	ssize_t s;
 	char *filter;
-	struct sock_fprog prog = {};
+	size_t insns;
 
 	fd = open(file, O_RDONLY | O_CLOEXEC);
 	if (fd == -1)
@@ -759,13 +759,21 @@ static void do_seccomp_filter(const char *file)
 	if (s < 0)
 		err(SETPRIV_EXIT_PRIVERR,
 		    _("cannot read %s"), file);
+	close(fd);
 
-	if (s == 0 || s % sizeof(*prog.filter))
+	if (s == 0 || s % sizeof(*prog->filter))
 		errx(SETPRIV_EXIT_PRIVERR, _("invalid filter"));
 
-	prog.len = s / sizeof(*prog.filter);
-	prog.filter = (void *)filter;
+	insns = (size_t) s / sizeof(*prog->filter);
+	if (insns > BPF_MAXINSNS)
+		errx(SETPRIV_EXIT_PRIVERR, _("filter too large"));
 
+	prog->len = insns;
+	prog->filter = (void *)filter;
+}
+
+static void apply_seccomp_filter(struct sock_fprog *prog)
+{
 	/* *SET* below will return EINVAL when either the filter is invalid or
 	 * seccomp is not supported. To distinguish those cases do a *GET* here
 	 */
@@ -775,12 +783,10 @@ static void do_seccomp_filter(const char *file)
 	if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0))
 		err(SETPRIV_EXIT_PRIVERR, _("Could not run prctl(PR_SET_NO_NEW_PRIVS)"));
 
-	if (ul_set_seccomp_filter_spec_allow(&prog))
+	if (ul_set_seccomp_filter_spec_allow(prog))
 		err(SETPRIV_EXIT_PRIVERR, _("Could not load seccomp filter"));
 
-	free(filter);
-	close(fd);
-
+	free(prog->filter);
 }
 
 static void do_reset_environ(struct passwd *pw)
@@ -939,6 +945,7 @@ int main(int argc, char **argv)
 	int c;
 	struct privctx opts;
 	struct passwd *pw = NULL;
+	struct sock_fprog seccomp_prog = {};
 	int dumplevel = 0;
 	int total_opts = 0;
 	int list_caps = 0;
@@ -1199,7 +1206,7 @@ int main(int argc, char **argv)
 	if (opts.apparmor_profile)
 		do_apparmor_profile(opts.apparmor_profile);
 	if (opts.seccomp_filter)
-		do_seccomp_filter(opts.seccomp_filter);
+		load_seccomp_filter(opts.seccomp_filter, &seccomp_prog);
 
 	if (prctl(PR_SET_KEEPCAPS, 1, 0, 0, 0) == -1)
 		err(EXIT_FAILURE, _("keep process capabilities failed"));
@@ -1265,6 +1272,9 @@ int main(int argc, char **argv)
 	}
 
 	do_landlock(&opts.landlock);
+
+	if (opts.seccomp_filter)
+		apply_seccomp_filter(&seccomp_prog);
 
 	execvp(argv[optind], argv + optind);
 	errexec(argv[optind]);
