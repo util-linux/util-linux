@@ -2429,6 +2429,53 @@ static int is_foreign_ebr_in_area(struct fdisk_context *cxt, size_t n,
 	return 0;
 }
 
+/*
+ * Moves EBR of the logical partition @n in front of the new partition @start.
+ *
+ * The start of the data is stored as an unsigned offset relative to the EBR, so
+ * the EBR always has to be in front of the data. The EBR of the first logical
+ * partition is always the first sector of the extended partition.
+ */
+static int move_ebr(struct fdisk_context *cxt, size_t n, fdisk_sector_t start)
+{
+	struct fdisk_dos_label *l = self_label(cxt);
+	struct pte *pe = self_pte(cxt, n);
+	fdisk_sector_t last = l->ext_offset, offset;
+	size_t i;
+
+	assert(pe);
+
+	/* the last used sector in front of @start */
+	for (i = 4; i < cxt->label->nparts_max; i++) {
+		struct pte *x = self_pte(cxt, i);
+		fdisk_sector_t end;
+
+		assert(x);
+		if (i == n)
+			continue;
+		if (x->offset < start)
+			last = max(last, x->offset);
+
+		end = get_abs_partition_end(x);
+		if (end < start)
+			last = max(last, end);
+	}
+
+	if (n < 5 || start <= last + 1)
+		return -ERANGE;
+
+	/* use the same distance as for a new partition, if possible */
+	offset = last + 1;
+	if (start - offset > cxt->first_lba)
+		offset = start - cxt->first_lba;
+
+	DBG(LABEL, ul_debug("DOS: moving EBR %zu: %ju -> %ju", n,
+				(uintmax_t) pe->offset, (uintmax_t) offset));
+
+	pe->offset = offset;
+	return 0;
+}
+
 static int dos_set_partition(struct fdisk_context *cxt, size_t n,
 			     struct fdisk_partition *pa)
 {
@@ -2498,6 +2545,16 @@ static int dos_set_partition(struct fdisk_context *cxt, size_t n,
 		if (n >= 4 && is_foreign_ebr_in_area(cxt, n, start, end)) {
 			fdisk_warnx(cxt, _("Failed to resize partition #%zu."), n + 1);
 			return -ERANGE;
+		}
+
+		if (n >= 4 && start <= pe->offset) {
+			if (move_ebr(cxt, n, start) != 0) {
+				fdisk_warnx(cxt, _("Failed to resize partition #%zu."), n + 1);
+				return -ERANGE;
+			}
+			/* update link to the moved EBR */
+			set_partition(cxt, n - 1, 1, pe->offset, end,
+				MBR_DOS_EXTENDED_PARTITION, 0);
 		}
 
 		set_partition(cxt, n, 0, start, end,

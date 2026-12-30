@@ -61,6 +61,29 @@ function move_logical {
 	ts_fdisk_clean "$img"
 }
 
+ts_init_subtest "down-last"
+move_logical 7 "-10000,"
+ts_finalize_subtest
+
+ts_init_subtest "down-middle"
+move_logical 6 "-10000,"
+ts_finalize_subtest
+
+# use all the free space, the EBR has to be behind the previous partition
+ts_init_subtest "down-first-possible"
+move_logical 7 "+,"
+ts_finalize_subtest
+
+# the new location is in front of the previous logical partition
+ts_init_subtest "down-unsorted"
+move_logical 7 "10240,"
+ts_finalize_subtest
+
+# the EBR of the first logical partition does not move
+ts_init_subtest "first"
+move_logical 5 "+4096,"
+ts_finalize_subtest
+
 # The EBR of the partition #6 stays at 28672 when the partition moves up, so
 # the sector is not usable for another partition.
 ts_init_subtest "foreign-ebr-down"
@@ -69,6 +92,11 @@ ts_finalize_subtest
 
 ts_init_subtest "foreign-ebr-up"
 move_logical 6 "80000," 5 "28000,"
+ts_finalize_subtest
+
+# no space for the EBR of the partition #7 behind the EBR of the partition #6
+ts_init_subtest "no-space-for-ebr"
+move_logical 6 "80000," 7 "28673,"
 ts_finalize_subtest
 
 ts_finalize
