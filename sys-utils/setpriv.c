@@ -813,38 +813,41 @@ static void do_reset_environ(struct passwd *pw)
 	logindefs_setenv_path(pw->pw_uid);
 }
 
+/*
+ * Parse a numeric UID or GID. The value -1 is refused too, setresuid(2) and
+ * setresgid(2) take it as "leave this ID unchanged".
+ */
+static uint32_t parse_id(const char *s, const char *err)
+{
+	return str2unum_or_err(s, 10, err, UINT32_MAX - 1);
+}
+
 static uid_t get_user(const char *s, const char *err)
 {
 	struct passwd *pw;
-	long tmp;
 	pw = getpwnam(s);
 	if (pw)
 		return pw->pw_uid;
-	tmp = strtol_or_err(s, err);
-	return tmp;
+	return parse_id(s, err);
 }
 
 static gid_t get_group(const char *s, const char *err)
 {
 	struct group *gr;
-	long tmp;
 	gr = getgrnam(s);
 	if (gr)
 		return gr->gr_gid;
-	tmp = strtol_or_err(s, err);
-	return tmp;
+	return parse_id(s, err);
 }
 
 static struct passwd *get_passwd(const char *s, uid_t *uid, const char *err)
 {
 	struct passwd *pw;
-	long tmp;
 	pw = getpwnam(s);
 	if (pw) {
 		*uid = pw->pw_uid;
 	} else {
-		tmp = strtol_or_err(s, err);
-		*uid = tmp;
+		*uid = parse_id(s, err);
 		pw = getpwuid(*uid);
 	}
 	return pw;

@@ -1,0 +1,4 @@
+nsenter: failed to parse uid: '4294967296'
+setuid ret=1
+nsenter: failed to parse gid: '4294967296'
+setgid ret=1
