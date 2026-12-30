@@ -511,7 +511,7 @@ static void swap_get_info(struct swap_device *dev, const char *hdr)
 	assert(dev);
 
 	if (s && *s->volume_name)
-		dev->label = xstrdup(s->volume_name);
+		dev->label = xstrndup(s->volume_name, sizeof(s->volume_name));
 
 	if (s && *s->uuid) {
 		const unsigned char *u = s->uuid;
