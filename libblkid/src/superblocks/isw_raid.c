@@ -46,7 +46,7 @@ static int probe_iswraid(blkid_probe pr,
 	if (memcmp(isw->sig, ISW_SIGNATURE, sizeof(ISW_SIGNATURE)-1) != 0)
 		return 1;
 
-	if (blkid_probe_sprintf_version(pr, "%6s",
+	if (blkid_probe_sprintf_version(pr, "%6.6s",
 			&isw->sig[sizeof(ISW_SIGNATURE)-1]) != 0)
 		return 1;
 	if (blkid_probe_set_magic(pr, off, sizeof(isw->sig),
