@@ -1083,24 +1083,29 @@ cal_vert_output_months(struct cal_month *month, const struct cal_control *ctl)
 }
 
 
-static void monthly(const struct cal_control *ctl)
+/* the first month to print, in months since January of the year 0 */
+static int64_t first_month(const struct cal_control *ctl)
 {
-	struct cal_month *m, *ms;
-	int i, rows, month = ctl->req.start_month ? ctl->req.start_month : ctl->req.month;
-	int32_t year = ctl->req.year;
+	int month = ctl->req.start_month ? ctl->req.start_month : ctl->req.month;
+	int64_t idx = (int64_t) ctl->req.year * MONTHS_IN_YEAR + month - 1;
 
 	/* cal -3, cal -Y --span, etc. */
 	if (ctl->span_months) {
-		int64_t idx = (int64_t) year * MONTHS_IN_YEAR + month - 1
-			      - ctl->num_months / 2;
+		idx -= ctl->num_months / 2;
 
 		/* do not span to months before the first supported year */
 		if (idx < (int64_t) SMALLEST_YEAR * MONTHS_IN_YEAR)
 			idx = (int64_t) SMALLEST_YEAR * MONTHS_IN_YEAR;
-
-		year = idx / MONTHS_IN_YEAR;
-		month = idx % MONTHS_IN_YEAR + 1;
 	}
+	return idx;
+}
+
+static void monthly(const struct cal_control *ctl)
+{
+	struct cal_month *m, *ms;
+	int64_t first = first_month(ctl);
+	int i, rows, month = first % MONTHS_IN_YEAR + 1;
+	int32_t year = first / MONTHS_IN_YEAR;
 
 	ms = xcalloc(ctl->months_in_row, sizeof(*ms));
 
@@ -1145,8 +1150,15 @@ static void yearly(const struct cal_control *ctl)
 
 	if (ctl->header_year) {
 		char out[FMT_ST_CHARS];
+		int64_t first = first_month(ctl);
+		int64_t last = first + ctl->num_months - 1;
 
-		snprintf(out, sizeof(out), "%04d", ctl->req.year);
+		first /= MONTHS_IN_YEAR;
+		last /= MONTHS_IN_YEAR;
+		if (first == last)
+			snprintf(out, sizeof(out), "%04" PRId64, first);
+		else
+			snprintf(out, sizeof(out), "%04" PRId64 "/%04" PRId64, first, last);
 		center(out, year_width, 0);
 		fputs("\n\n", stdout);
 	}
