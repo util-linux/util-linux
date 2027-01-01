@@ -75,7 +75,7 @@ Display three months spanning the date.
 Display _number_ of months, starting from the month containing the date.
 
 *-S, --span*::
-Display months spanning the date.
+Display months spanning the date. With *--year*, the months span January of the year.
 
 *-t*, *--saturday*::
 Display Saturday as the first day of the week.

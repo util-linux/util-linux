@@ -54,5 +54,7 @@ call_cal "Julian - Monday-based week with week numbers" -ymjw $MYTIME
 call_cal "Julian - Sunday-based week with week numbers" -ysjw $MYTIME
 call_cal "Julian - Saturday-based week with week numbers" -ytjw $MYTIME
 
+call_cal "Span two years" -ymS $MYTIME
+
 ts_finalize
 
